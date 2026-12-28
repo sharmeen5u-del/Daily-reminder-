@@ -1,0 +1,20 @@
+package com.sharmin.mylifereminder;
+import android.app.*;import android.content.*;import android.graphics.*;import android.graphics.drawable.*;import android.os.*;import android.view.*;import android.widget.*;import java.text.*;import java.util.*;
+public class AlarmActivity extends Activity{
+ long id;Reminder r;int white=Color.WHITE;
+ GradientDrawable bg(int color){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(32);return d;}
+ TextView t(String s,int sp,int color,boolean bold){TextView v=new TextView(this);v.setText(s);v.setTextSize(sp);v.setTextColor(color);v.setPadding(12,10,12,10);if(bold)v.setTypeface(null,Typeface.BOLD);return v;}
+ void add(LinearLayout l,View v){l.addView(v,new LinearLayout.LayoutParams(-1,-2));}
+ public void onCreate(Bundle b){super.onCreate(b);if(Build.VERSION.SDK_INT>=27){setShowWhenLocked(true);setTurnScreenOn(true);}getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);id=getIntent().getLongExtra("id",-1);r=new Db(this).get(id);if(r==null){finish();return;}draw();}
+ void draw(){ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);LinearLayout page=new LinearLayout(this);page.setPadding(22,36,22,30);page.setOrientation(1);page.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xFF152D53,0xFF193B60,0xFF194D63}));scroll.addView(page);setContentView(scroll);
+ LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);page.addView(header);TextView label=t("●  MY LIFE REMINDER",14,0xFFBAF2E4,true);header.addView(label,new LinearLayout.LayoutParams(0,-2,1));header.addView(t(new SimpleDateFormat("hh:mm a",Locale.getDefault()).format(new Date()),23,white,true));
+ LinearLayout tile=new LinearLayout(this);tile.setOrientation(1);tile.setPadding(12,15,12,15);tile.setBackground(bg(r.category.equals("Health")?0xFFD9F7E8:r.category.equals("Work")?0xFFE3EAFD:0xFFFFEACD));LinearLayout.LayoutParams tileLp=new LinearLayout.LayoutParams(-1,-2);tileLp.topMargin=28;page.addView(tile,tileLp);add(tile,t(r.category.toUpperCase(Locale.getDefault())+"  •  "+new SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(new Date()),13,0xFF25856E,true));add(tile,t(r.title,30,0xFF24304A,true));
+ add(page,t("YOUR TASKS",15,0xFFAFDDCF,true));
+ String[] tasks=r.details.split("\\n");boolean has=false;for(String task:tasks){if(task.trim().isEmpty())continue;has=true;LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(12,9,12,9);box.setBackground(bg(0xFF244C67));LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-1,-2);bp.bottomMargin=10;page.addView(box,bp);CheckBox check=new CheckBox(this);check.setText(task.trim());check.setTextSize(20);check.setTextColor(white);add(box,check);}
+ if(!has)add(page,t("Tap Done when you have reviewed this reminder.",18,white,false));
+ LinearLayout buttons=new LinearLayout(this);LinearLayout.LayoutParams bl=new LinearLayout.LayoutParams(-1,-2);bl.topMargin=20;page.addView(buttons,bl);Button snooze=new Button(this);snooze.setText("SNOOZE "+r.snoozeMin+"m");snooze.setTextColor(white);snooze.setBackground(bg(0xFF4766A4));buttons.addView(snooze,new LinearLayout.LayoutParams(0,160,1));Button done=new Button(this);done.setText("DONE / DISMISS");done.setTextColor(white);done.setBackground(bg(0xFF208D76));LinearLayout.LayoutParams doneP=new LinearLayout.LayoutParams(0,160,1);doneP.leftMargin=12;buttons.addView(done,doneP);
+ snooze.setOnClickListener(v->{Scheduler.set(this,id,System.currentTimeMillis()+r.snoozeMin*60000L,true);close();});done.setOnClickListener(v->close());
+ add(page,t("Reminder stays active until you Snooze or Dismiss, subject to Android battery and alarm controls.",12,0xFFB4C8DD,false));}
+ void close(){Intent stop=new Intent(this,AlarmService.class);stop.setAction("STOP");try{startService(stop);}catch(Exception ignored){}((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).cancel(AlarmService.ID);finish();}
+ public void onBackPressed(){new AlertDialog.Builder(this).setTitle("Reminder is active").setMessage("Choose Snooze or Done to stop.").setPositiveButton("OK",null).show();}
+}
