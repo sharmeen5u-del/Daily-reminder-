@@ -1,20 +1,43 @@
 package com.sharmin.mylifereminder;
-import android.app.*;import android.content.*;import android.graphics.*;import android.graphics.drawable.*;import android.os.*;import android.view.*;import android.widget.*;import java.text.*;import java.util.*;
+import android.app.*;
+import android.content.*;
+import android.graphics.*;
+import android.graphics.drawable.*;
+import android.os.*;
+import android.view.*;
+import android.widget.*;
+import java.text.*;
+import java.util.*;
 public class AlarmActivity extends Activity{
- long id;Reminder r;int white=Color.WHITE;
- GradientDrawable bg(int color){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(32);return d;}
- TextView t(String s,int sp,int color,boolean bold){TextView v=new TextView(this);v.setText(s);v.setTextSize(sp);v.setTextColor(color);v.setPadding(12,10,12,10);if(bold)v.setTypeface(null,Typeface.BOLD);return v;}
+ long id;Reminder r;
+ GradientDrawable round(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(radius);return d;}
+ GradientDrawable blend(int a,int b,int radius){GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{a,b});d.setCornerRadius(radius);return d;}
+ TextView text(String s,int sp,int color,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(sp);t.setTextColor(color);t.setPadding(10,8,10,8);if(bold)t.setTypeface(null,Typeface.BOLD);return t;}
  void add(LinearLayout l,View v){l.addView(v,new LinearLayout.LayoutParams(-1,-2));}
- public void onCreate(Bundle b){super.onCreate(b);if(Build.VERSION.SDK_INT>=27){setShowWhenLocked(true);setTurnScreenOn(true);}getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);id=getIntent().getLongExtra("id",-1);r=new Db(this).get(id);if(r==null){finish();return;}draw();}
- void draw(){ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);LinearLayout page=new LinearLayout(this);page.setPadding(22,36,22,30);page.setOrientation(1);page.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xFF152D53,0xFF193B60,0xFF194D63}));scroll.addView(page);setContentView(scroll);
- LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);page.addView(header);TextView label=t("●  MY LIFE REMINDER",14,0xFFBAF2E4,true);header.addView(label,new LinearLayout.LayoutParams(0,-2,1));header.addView(t(new SimpleDateFormat("hh:mm a",Locale.getDefault()).format(new Date()),23,white,true));
- LinearLayout tile=new LinearLayout(this);tile.setOrientation(1);tile.setPadding(12,15,12,15);tile.setBackground(bg(r.category.equals("Health")?0xFFD9F7E8:r.category.equals("Work")?0xFFE3EAFD:0xFFFFEACD));LinearLayout.LayoutParams tileLp=new LinearLayout.LayoutParams(-1,-2);tileLp.topMargin=28;page.addView(tile,tileLp);add(tile,t(r.category.toUpperCase(Locale.getDefault())+"  •  "+new SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(new Date()),13,0xFF25856E,true));add(tile,t(r.title,30,0xFF24304A,true));
- add(page,t("YOUR TASKS",15,0xFFAFDDCF,true));
- String[] tasks=r.details.split("\\n");boolean has=false;for(String task:tasks){if(task.trim().isEmpty())continue;has=true;LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(12,9,12,9);box.setBackground(bg(0xFF244C67));LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-1,-2);bp.bottomMargin=10;page.addView(box,bp);CheckBox check=new CheckBox(this);check.setText(task.trim());check.setTextSize(20);check.setTextColor(white);add(box,check);}
- if(!has)add(page,t("Tap Done when you have reviewed this reminder.",18,white,false));
- LinearLayout buttons=new LinearLayout(this);LinearLayout.LayoutParams bl=new LinearLayout.LayoutParams(-1,-2);bl.topMargin=20;page.addView(buttons,bl);Button snooze=new Button(this);snooze.setText("SNOOZE "+r.snoozeMin+"m");snooze.setTextColor(white);snooze.setBackground(bg(0xFF4766A4));buttons.addView(snooze,new LinearLayout.LayoutParams(0,160,1));Button done=new Button(this);done.setText("DONE / DISMISS");done.setTextColor(white);done.setBackground(bg(0xFF208D76));LinearLayout.LayoutParams doneP=new LinearLayout.LayoutParams(0,160,1);doneP.leftMargin=12;buttons.addView(done,doneP);
- snooze.setOnClickListener(v->{Scheduler.set(this,id,System.currentTimeMillis()+r.snoozeMin*60000L,true);close();});done.setOnClickListener(v->close());
- add(page,t("Reminder stays active until you Snooze or Dismiss, subject to Android battery and alarm controls.",12,0xFFB4C8DD,false));}
- void close(){Intent stop=new Intent(this,AlarmService.class);stop.setAction("STOP");try{startService(stop);}catch(Exception ignored){}((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).cancel(AlarmService.ID);finish();}
- public void onBackPressed(){new AlertDialog.Builder(this).setTitle("Reminder is active").setMessage("Choose Snooze or Done to stop.").setPositiveButton("OK",null).show();}
+ @Override public void onCreate(Bundle b){super.onCreate(b);if(Build.VERSION.SDK_INT>=27){setShowWhenLocked(true);setTurnScreenOn(true);}getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON|WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED|WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);id=getIntent().getLongExtra("id",-1L);r=new Db(this).get(id);if(r==null){finish();return;}draw();}
+ void draw(){
+  final int ink=0xFF293657,sub=0xFF66718B;
+  ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);
+  LinearLayout page=new LinearLayout(this);page.setPadding(24,38,24,28);page.setOrientation(1);page.setBackgroundColor(0xFFF8F8FF);scroll.addView(page);setContentView(scroll);
+  TextView eyebrow=text("✦  MY LIFE REMINDER",14,0xFF7862C6,true);add(page,eyebrow);
+  LinearLayout header=new LinearLayout(this);header.setOrientation(1);header.setPadding(20,22,20,22);header.setBackground(blend(0xFF6E5DDD,0xFF289BC7,32));LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.topMargin=14;page.addView(header,hp);
+  add(header,text(new SimpleDateFormat("EEEE, dd MMMM",Locale.getDefault()).format(new Date()),15,0xFFE7F0FF,true));
+  TextView clock=text(new SimpleDateFormat("hh:mm a",Locale.getDefault()).format(new Date()),30,0xFFFFFFFF,true);add(header,clock);
+  add(header,text("Your reminder is here",15,0xFFE2F1FF,false));
+  LinearLayout title=new LinearLayout(this);title.setOrientation(1);title.setPadding(15,16,15,18);int shade=r.category.equals("Health")?0xFFE3F8EC:r.category.equals("Work")?0xFFE3F0FF:r.category.equals("Study")?0xFFEDE7FF:0xFFFFEDDA;title.setBackground(round(shade,26));LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-1,-2);tp.topMargin=16;page.addView(title,tp);
+  add(title,text(r.category.toUpperCase(Locale.getDefault())+"   •   REMINDER",13,0xFF4B8290,true));
+  add(title,text(r.title,29,ink,true));
+  add(page,text("YOUR CHECKLIST",16,0xFF6654BD,true));
+  String[] tasks=r.details.split("\\r?\\n");int count=0;
+  for(String raw:tasks){String task=raw.trim();if(task.length()==0)continue;count++;CheckBox check=new CheckBox(this);check.setText(task);check.setTextColor(ink);check.setTextSize(21);check.setPadding(18,16,18,16);check.setBackground(round(0xFFFFFFFF,24));LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.bottomMargin=10;page.addView(check,cp);}
+  if(count==0){TextView empty=text("Read your reminder, then mark it done.",19,sub,false);empty.setPadding(22,25,22,25);empty.setBackground(round(0xFFFFFFFF,24));add(page,empty);}
+  LinearLayout buttons=new LinearLayout(this);LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-1,-2);bp.topMargin=18;page.addView(buttons,bp);
+  Button snooze=new Button(this);snooze.setAllCaps(false);snooze.setText("Snooze "+r.snoozeMin+" min");snooze.setTextSize(16);snooze.setTextColor(0xFF5144A9);snooze.setBackground(round(0xFFE9E5FF,24));buttons.addView(snooze,new LinearLayout.LayoutParams(0,150,1));
+  Button done=new Button(this);done.setAllCaps(false);done.setText("Done");done.setTextSize(19);done.setTextColor(0xFFFFFFFF);done.setBackground(blend(0xFF19B18F,0xFF139AC8,24));LinearLayout.LayoutParams dp=new LinearLayout.LayoutParams(0,150,1);dp.leftMargin=12;buttons.addView(done,dp);
+  snooze.setOnClickListener(v->{if(!Scheduler.set(this,id,System.currentTimeMillis()+r.snoozeMin*60000L,true)){new AlertDialog.Builder(this).setMessage("Exact alarm permission is needed for Snooze.").setPositiveButton("OK",null).show();return;}close();});
+  done.setOnClickListener(v->close());
+  add(page,text("You can check off items before dismissing. Phone settings control whether the screen wakes automatically.",13,sub,false));
+ }
+ void close(){((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).cancel(AlarmService.notificationId(id));finish();}
+ @Override public void onBackPressed(){new AlertDialog.Builder(this).setTitle("Reminder").setMessage("Choose Snooze or Done.").setPositiveButton("OK",null).show();}
 }

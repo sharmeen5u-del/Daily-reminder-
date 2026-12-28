@@ -1,12 +1,60 @@
 package com.sharmin.mylifereminder;
-import android.app.*;import android.content.*;import android.media.*;import android.os.*;import android.net.Uri;
-public class AlarmService extends Service{
- static final String CHANNEL="life_alarm_high";static final int ID=4312;private MediaPlayer player;private Vibrator vib;
- static void channel(Context c){if(Build.VERSION.SDK_INT>=26){NotificationChannel ch=new NotificationChannel(CHANNEL,"Important reminders",NotificationManager.IMPORTANCE_HIGH);ch.setDescription("Full-screen reminder alarms");ch.setSound(null,null);((NotificationManager)c.getSystemService(NOTIFICATION_SERVICE)).createNotificationChannel(ch);}}
- static Notification note(Context c,Reminder r){channel(c);Intent i=new Intent(c,AlarmActivity.class);i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP);i.putExtra("id",r.id);PendingIntent p=PendingIntent.getActivity(c,(int)r.id,i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(c,CHANNEL):new Notification.Builder(c);return b.setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle(r.title).setContentText(r.details).setStyle(new Notification.BigTextStyle().bigText(r.details)).setCategory(Notification.CATEGORY_ALARM).setPriority(Notification.PRIORITY_MAX).setContentIntent(p).setFullScreenIntent(p,r.fullScreen).setOngoing(true).setVisibility(Notification.VISIBILITY_PUBLIC).build();}
- static void alert(Context c,Reminder r){((NotificationManager)c.getSystemService(NOTIFICATION_SERVICE)).notify(ID,note(c,r));}
- public int onStartCommand(Intent i,int flags,int startId){if(i==null)return START_NOT_STICKY;if("STOP".equals(i.getAction())){stopSounds();stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();return START_NOT_STICKY;}Reminder r=new Db(this).get(i.getLongExtra("id",-1));if(r==null){stopSelf();return START_NOT_STICKY;}stopSounds();try{startForeground(ID,note(this,r));}catch(Exception e){alert(this,r);}if(r.sound){try{Uri uri=RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);if(uri==null)uri=RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);player=MediaPlayer.create(this,uri);if(player!=null){player.setLooping(true);player.start();}}catch(Exception e){}}if(r.vibration){try{vib=(Vibrator)getSystemService(VIBRATOR_SERVICE);long[] pattern={0,700,350};if(Build.VERSION.SDK_INT>=26)vib.vibrate(VibrationEffect.createWaveform(pattern,0));else vib.vibrate(pattern,0);}catch(Exception e){}}return START_STICKY;}
- void stopSounds(){if(player!=null){try{player.stop();player.release();}catch(Exception ignored){}player=null;}if(vib!=null){vib.cancel();vib=null;}}
- public void onDestroy(){stopSounds();super.onDestroy();}
- public IBinder onBind(Intent i){return null;}
+import android.app.*;
+import android.content.*;
+import android.media.AudioAttributes;
+import android.media.RingtoneManager;
+import android.net.Uri;
+import android.os.Build;
+public final class AlarmService {
+ static final String CHANNEL="reminder_notification_tone_v2";
+ static final String SILENT_CHANNEL="reminder_silent_v2";
+ static final int ID=44000;
+ static int notificationId(long id){return ID+(int)(id%100000);}
+ static void createChannels(Context c){
+  if(Build.VERSION.SDK_INT<26)return;
+  NotificationManager nm=(NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);
+  if(nm.getNotificationChannel(CHANNEL)==null){
+   NotificationChannel ch=new NotificationChannel(CHANNEL,"Reminder notifications (sound)",NotificationManager.IMPORTANCE_HIGH);
+   ch.setDescription("Phone's default notification tone, once per reminder");
+   Uri uri=RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+   AudioAttributes attrs=new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
+   ch.setSound(uri,attrs);
+   ch.enableVibration(true);
+   ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+   nm.createNotificationChannel(ch);
+  }
+  if(nm.getNotificationChannel(SILENT_CHANNEL)==null){
+   NotificationChannel ch=new NotificationChannel(SILENT_CHANNEL,"Silent reminders",NotificationManager.IMPORTANCE_HIGH);
+   ch.setSound(null,null);
+   ch.enableVibration(false);
+   ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+   nm.createNotificationChannel(ch);
+  }
+ }
+ static void alert(Context c,Reminder r){
+  createChannels(c);
+  NotificationManager nm=(NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);
+  Intent i=new Intent(c,AlarmActivity.class);
+  i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);
+  i.putExtra("id",r.id);
+  PendingIntent open=PendingIntent.getActivity(c,(int)(r.id%100000),i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+  Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(c,r.sound?CHANNEL:SILENT_CHANNEL):new Notification.Builder(c);
+  String body=r.details==null||r.details.trim().length()==0?"Tap to see your reminder":r.details;
+  b.setSmallIcon(android.R.drawable.ic_popup_reminder)
+   .setContentTitle(r.title)
+   .setContentText(body.replace('\n',' '))
+   .setStyle(new Notification.BigTextStyle().bigText(body))
+   .setCategory(Notification.CATEGORY_ALARM)
+   .setPriority(Notification.PRIORITY_MAX)
+   .setContentIntent(open)
+   .setAutoCancel(true)
+   .setVisibility(Notification.VISIBILITY_PUBLIC)
+   .setShowWhen(true);
+  if(Build.VERSION.SDK_INT<26){
+   if(r.sound)b.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION));
+   if(r.vibration)b.setVibrate(new long[]{0,350,180,350});
+  }
+  if(r.fullScreen){b.setFullScreenIntent(open,true);}
+  try{nm.notify(notificationId(r.id),b.build());}catch(SecurityException ignored){}
+ }
 }
