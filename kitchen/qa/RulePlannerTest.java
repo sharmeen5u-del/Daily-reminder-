@@ -61,7 +61,13 @@ public final class RulePlannerTest{
    p.edit().putString("menu_0_0","MY CUSTOM PERSONAL MENU").putString("grocery_0","MY PERSONAL GROCERIES").putInt("rem_hour_0",9).commit();
    check(!PlanStore.activeSmart(c),"Existing install defaults to Personal Plan");
    check(PlanStore.meals(c,0,false)[0].equals("MY CUSTOM PERSONAL MENU"),"Existing edit read unchanged");
-   check(PlanStore.save(c,couple)&&PlanStore.activeSmart(c),"Smart plan saved and activated");
+   check(PlanStore.save(c,couple)&&!PlanStore.activeSmart(c)&&PlanStore.viewSmart(c),"Smart plan saved as preview, Personal still followed");
+   check(PlanStore.setView(c,false)&&!PlanStore.viewSmart(c)&&!PlanStore.activeSmart(c),"Personal preview changes only view");
+   check(PlanStore.setView(c,true)&&PlanStore.viewSmart(c)&&!PlanStore.activeSmart(c),"Smart preview changes only view");
+   check(PlanStore.saveReminderSettings(c,true,new int[]{11,17,20},new int[]{15,5,30},new boolean[]{false,true,false}),"Smart reminder settings saved independently");
+   check(PlanStore.reminderHour(c,false,0)==9&&PlanStore.reminderEnabled(c,false,0),"Smart changes cannot change Personal time or enabled flag");
+   check(PlanStore.reminderHour(c,true,0)==11&&PlanStore.reminderMinute(c,true,0)==15&&!PlanStore.reminderEnabled(c,true,0),"Smart time and enabled flag persisted");
+   for(int i=0;i<3;i++)check(PlanStore.shouldDeliver(c,false,i)&&!PlanStore.shouldDeliver(c,true,i),"Only Personal alarms eligible during Smart preview");
    java.time.LocalDate anchor=java.time.LocalDate.parse(p.getString("smart_anchor_date",""));
    check(PlanStore.rowForDate(c,anchor,true)==0&&PlanStore.rowForDate(c,anchor.plusDays(27),true)==27&&PlanStore.rowForDate(c,anchor.plusDays(28),true)==0,"Smart calendar begins current week and cycles after 28 days");
    check(PlanStore.meals(c,0,false)[0].equals("MY CUSTOM PERSONAL MENU"),"Personal menu preserved");
@@ -70,11 +76,25 @@ public final class RulePlannerTest{
    p.edit().putString(PlanStore.menuKey(true,0,0),"SMART CUSTOM").commit();
    check(PlanStore.meals(c,0,true)[0].equals("SMART CUSTOM"),"Smart edit stored separately");
    PlanStore.setActive(c,false);check(!PlanStore.activeSmart(c)&&PlanStore.meals(c,0,false)[0].equals("MY CUSTOM PERSONAL MENU"),"Personal switch works");
-   PlanStore.setActive(c,true);check(PlanStore.meals(c,0,true)[0].equals("SMART CUSTOM"),"Smart switch works");
+   PlanStore.setActive(c,true);check(PlanStore.activeSmart(c)&&PlanStore.viewSmart(c)&&PlanStore.meals(c,0,true)[0].equals("SMART CUSTOM"),"Smart follow switch works");
+   for(int i=0;i<3;i++)check(!PlanStore.shouldDeliver(c,false,i)&&PlanStore.shouldDeliver(c,true,i)==(i==1),"Only enabled followed Smart alarms eligible");
+   PlanStore.setView(c,false);check(PlanStore.activeSmart(c)&&!PlanStore.viewSmart(c),"Personal preview does not change Smart follow");
+   PlanStore.saveReminderSettings(c,false,new int[]{9,18,22},new int[]{0,0,0},new boolean[]{false,true,true});
+   check(PlanStore.shouldDeliver(c,true,1)&&!PlanStore.shouldDeliver(c,false,1),"Inactive reminder edit cannot change Smart delivery");
+   PlanStore.setActive(c,false);check(!PlanStore.shouldDeliver(c,false,0)&&PlanStore.shouldDeliver(c,false,1)&&!PlanStore.shouldDeliver(c,true,1),"Follow switch restores Personal-specific enabled flags");
+   PlanStore.setActive(c,true);
    p.edit().remove(PlanStore.menuKey(true,0,0)).commit();
    check(PlanStore.meals(c,0,true)[0].equals(couple.menus[0][0]),"Smart reset returns to generated default");
-   PlanStore.save(c,one);check(PlanStore.groups(c,true)==1,"Single group preserved");
+   PlanStore.save(c,one);check(PlanStore.groups(c,true)==1&&PlanStore.activeSmart(c),"Single group saved without changing followed plan");
    check(PlanStore.meals(c,0,false)[0].equals("MY CUSTOM PERSONAL MENU")&&PlanStore.grocery(c,0,false).equals("MY PERSONAL GROCERIES"),"Regenerate never affects personal data");
+   FakePrefs legacy=new FakePrefs();Context old=new Context(legacy,Files.readString(assets.resolve("menus.txt")),Files.readString(assets.resolve("groceries.txt")));
+   legacy.edit().putBoolean("smart_ready_v1",true).putBoolean("smart_active_v1",true).putInt("rem_hour_0",11).putInt("rem_min_0",12).putBoolean("rem_enabled_0",false).putBoolean("rem_enabled_1",false).putBoolean("rem_enabled_2",false).putString("menu_0_0","OLD PERSONAL").putString("smart_base_menu_0_0","OLD SMART").commit();
+   check(!PlanStore.activeSmart(old)&&!PlanStore.viewSmart(old),"Legacy test plan migration returns to Personal follow");
+   for(int i=0;i<3;i++)check(PlanStore.reminderEnabled(old,false,i)&&!PlanStore.reminderEnabled(old,true,i),"Legacy shared OFF copied to Smart; Personal restored");
+   check(PlanStore.reminderHour(old,true,0)==11&&PlanStore.reminderHour(old,false,0)==11&&PlanStore.reminderMinute(old,false,0)==12,"Legacy reminder times preserved");
+   check(PlanStore.meals(old,0,false)[0].equals("OLD PERSONAL")&&PlanStore.meals(old,0,true)[0].equals("OLD SMART"),"Legacy menus unchanged");
+   PlanStore.saveReminderSettings(old,false,new int[]{11,18,22},new int[]{12,0,0},new boolean[]{false,true,true});
+   PlanStore.ensureState(old);check(!PlanStore.reminderEnabled(old,false,0),"Migration never resets saved preferences again");
    System.out.println("PASS: "+checks+" rule-based plan, grocery, diet/exclusion, strict failure, variety and preservation assertions; catalog="+catalog.size());
  }
 }

@@ -33,6 +33,9 @@ public class KitchenActivity extends Activity {
   private final int NOTIFICATION_REQUEST=41;
   private void chooseDate(LocalDate date){int row=PlanStore.rowForDate(this,date,smartMode);day=row%7;week=row/7;}
   private void selectIntentDate(Intent intent){
+    if(intent!=null&&intent.hasExtra(KitchenReminder.PLAN_EXTRA)){
+      if(PlanStore.setView(this,intent.getBooleanExtra(KitchenReminder.PLAN_EXTRA,false)))loadMenu();
+    }
     LocalDate d=LocalDate.now();
     if(intent!=null && intent.hasExtra(KitchenReminder.DATE_EXTRA)){
       try{d=LocalDate.parse(intent.getStringExtra(KitchenReminder.DATE_EXTRA));}catch(Exception ignored){}
@@ -41,7 +44,7 @@ public class KitchenActivity extends Activity {
   }
 
   @Override public void onCreate(Bundle b){super.onCreate(b);getWindow().setStatusBarColor(cream);getWindow().setNavigationBarColor(cream);getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);getWindow().getDecorView().setFitsSystemWindows(true);prefs=getSharedPreferences(KitchenReminder.PREFS,MODE_PRIVATE);loadMenu();selectIntentDate(getIntent());KitchenReminder.channel(this);lastExact=KitchenReminder.exact(this);KitchenReminder.scheduleAll(this);build();askNotificationsOnce();}
-  @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);selectIntentDate(intent);loadMenu();build();}
+  @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);loadMenu();selectIntentDate(intent);build();}
   @Override protected void onResume(){super.onResume();if(prefs!=null){boolean exact=KitchenReminder.exact(this);if(exact!=lastExact){lastExact=exact;KitchenReminder.scheduleAll(this);}updateReminderStatus();}}
   @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] grantResults){super.onRequestPermissionsResult(requestCode,permissions,grantResults);if(requestCode==NOTIFICATION_REQUEST){KitchenReminder.scheduleAll(this);updateReminderStatus();}}
   private void askNotificationsOnce(){
@@ -53,11 +56,13 @@ public class KitchenActivity extends Activity {
   private String timeText(int h,int m){return String.format(java.util.Locale.US,"%d:%02d %s",h%12==0?12:h%12,m,h<12?"AM":"PM");}
   private void updateReminderStatus(){
     if(reminderStatus==null)return;
+    boolean following=PlanStore.activeSmart(this)==smartMode;
     java.util.ArrayList<String> times=new java.util.ArrayList<>();
-    for(int i=0;i<3;i++)if(KitchenReminder.enabled(this,i))times.add(timeText(KitchenReminder.hour(this,i),KitchenReminder.minute(this,i)));
-    String state=times.isEmpty()?"সব রিমাইন্ডার বন্ধ":String.join("  •  ",times);
-    if(!KitchenReminder.notifications(this))state+="\nNotification permission বন্ধ";
-    else if(!KitchenReminder.exact(this))state+="\nব্যাটারি সেটিং অনুযায়ী সময় কিছুটা পিছাতে পারে";
+    for(int i=0;i<3;i++)if(KitchenReminder.enabled(this,smartMode,i))times.add(timeText(KitchenReminder.hour(this,smartMode,i),KitchenReminder.minute(this,smartMode,i)));
+    String state=(following?"Active plan":"Preview only — এই প্ল্যানের অটোমেটিক রিমাইন্ডার আসবে না");
+    state+="\n"+(times.isEmpty()?"এই প্ল্যানের সব রিমাইন্ডার বন্ধ":"সেট করা সময়: "+String.join("  •  ",times));
+    if(following&&!KitchenReminder.notifications(this))state+="\nNotification permission বন্ধ";
+    else if(following&&!KitchenReminder.exact(this))state+="\nব্যাটারি সেটিং অনুযায়ী সময় কিছুটা পিছাতে পারে";
     reminderStatus.setText(state);
   }
   private void notificationSettings(){
@@ -69,10 +74,13 @@ public class KitchenActivity extends Activity {
     }else Toast.makeText(this,"ঠিক সময়ের অনুমতি চালু আছে",Toast.LENGTH_SHORT).show();
   }
   private void reminders(){
+    final boolean settingsSmart=smartMode;
     final int[] hours=new int[3],minutes=new int[3];final boolean[] enabled=new boolean[3];
     ScrollView scroll=new ScrollView(this);LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);pad(body,16,12);scroll.addView(body);
+    full(body,txt(PlanStore.planName(settingsSmart)+"-এর আলাদা সেটিংস",16,ink,true));
+    full(body,txt(PlanStore.activeSmart(this)==settingsSmart?"এই প্ল্যান বর্তমানে Follow করা হচ্ছে।":"এই প্ল্যান Preview হিসেবে আছে। সেটিংস সংরক্ষণ হবে, কিন্তু Follow না করা পর্যন্ত রিমাইন্ডার আসবে না।",13,secondary,false));spacer(body,10);
     for(int i=0;i<3;i++){
-      final int idx=i;hours[i]=KitchenReminder.hour(this,i);minutes[i]=KitchenReminder.minute(this,i);enabled[i]=KitchenReminder.enabled(this,i);
+      final int idx=i;hours[i]=KitchenReminder.hour(this,settingsSmart,i);minutes[i]=KitchenReminder.minute(this,settingsSmart,i);enabled[i]=KitchenReminder.enabled(this,settingsSmart,i);
       LinearLayout item=new LinearLayout(this);item.setOrientation(LinearLayout.VERTICAL);item.setBackground(bg(0xFFF0F9F4,16));pad(item,12,10);full(body,item);
       Switch toggle=new Switch(this);toggle.setText(KitchenReminder.LABELS[i]);toggle.setTextColor(ink);toggle.setTextSize(15);toggle.setChecked(enabled[i]);full(item,toggle);
       Button time=button(timeText(hours[i],minutes[i]),0xFFFFFFFF,ink);full(item,time);
@@ -88,11 +96,12 @@ public class KitchenActivity extends Activity {
       Button exact=button("ঠিক সময়ে রিমাইন্ডারের অনুমতি",0xFFE8E2FA,ink);full(body,exact);exact.setOnClickListener(v->exactSettings());spacer(body,8);
     }
     Button test=button("একটি টেস্ট নোটিফিকেশন",0xFFE8EEF8,ink);full(body,test);
-    test.setOnClickListener(v->{if(KitchenReminder.notifications(this))KitchenReminder.notifyMenu(this,0,LocalDate.now(),true);else notificationSettings();});
-    new AlertDialog.Builder(this).setTitle("🔔 দৈনিক রিমাইন্ডার").setView(scroll).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{
-      android.content.SharedPreferences.Editor e=prefs.edit();
-      for(int i=0;i<3;i++)e.putInt("rem_hour_"+i,hours[i]).putInt("rem_min_"+i,minutes[i]).putBoolean("rem_enabled_"+i,enabled[i]);
-      e.apply();KitchenReminder.scheduleAll(this);updateReminderStatus();Toast.makeText(this,"রিমাইন্ডার সেভ হয়েছে",Toast.LENGTH_SHORT).show();
+    test.setOnClickListener(v->{if(KitchenReminder.notifications(this))KitchenReminder.notifyMenu(this,0,LocalDate.now(),true,settingsSmart);else notificationSettings();});
+    new AlertDialog.Builder(this).setTitle("🔔 "+PlanStore.planName(settingsSmart)).setView(scroll).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{
+      if(PlanStore.saveReminderSettings(this,settingsSmart,hours,minutes,enabled)){
+        if(PlanStore.activeSmart(this)==settingsSmart)KitchenReminder.scheduleAll(this);
+        updateReminderStatus();Toast.makeText(this,PlanStore.planName(settingsSmart)+"-এর সেটিংস সেভ হয়েছে",Toast.LENGTH_SHORT).show();
+      }else Toast.makeText(this,"সেটিংস সেভ হয়নি",Toast.LENGTH_SHORT).show();
     }).show();
   }
 
@@ -105,13 +114,22 @@ public class KitchenActivity extends Activity {
   private void pad(View v,int h,int vspace){v.setPadding(dp(h),dp(vspace),dp(h),dp(vspace));}
   private String read(String asset){StringBuilder b=new StringBuilder();try(BufferedReader r=new BufferedReader(new InputStreamReader(getAssets().open(asset),"UTF-8"))){String line;while((line=r.readLine())!=null){b.append(line).append("\n");}}catch(Exception e){}return b.toString();}
   private void loadMenu(){
-    smartMode=PlanStore.activeSmart(this);
+    smartMode=PlanStore.viewSmart(this);
     for(int i=0;i<28;i++)plan[i]=PlanStore.meals(this,i,smartMode);
     for(int i=0;i<4;i++)groceries[i]=PlanStore.grocery(this,i,smartMode);
   }
   private void switchPlan(boolean smart){
     if(smart&&!PlanStore.hasSmart(this)){openSmart();return;}
-    if(PlanStore.setActive(this,smart)){loadMenu();chooseDate(LocalDate.now());build();}
+    if(PlanStore.setView(this,smart)){loadMenu();chooseDate(LocalDate.now());build();}
+  }
+  private void followPlan(boolean smart){
+    if(smart&&!PlanStore.hasSmart(this)){openSmart();return;}
+    if(PlanStore.activeSmart(this)==smart){switchPlan(smart);return;}
+    new AlertDialog.Builder(this).setTitle("Follow "+PlanStore.planName(smart)+"?")
+      .setMessage("শুধু "+PlanStore.planName(smart)+"-এর অটোমেটিক রিমাইন্ডার আসবে। অন্য প্ল্যানের মেনু ও সেটিংস সংরক্ষিত থাকবে।")
+      .setNegativeButton("Cancel",null).setPositiveButton("Follow",(d,w)->{
+        if(PlanStore.setActive(this,smart)){KitchenReminder.scheduleAll(this);loadMenu();chooseDate(LocalDate.now());build();}
+      }).show();
   }
   private void openSmart(){startActivityForResult(new Intent(this,SmartPlanActivity.class),SMART_REQUEST);}
   @Override protected void onActivityResult(int request,int result,Intent data){
@@ -129,20 +147,28 @@ public class KitchenActivity extends Activity {
    TextView small=txt(smartMode?"অফলাইন মেনু • "+PlanStore.groups(this,true)+" খাবারের গ্রুপ":"তোমার জন্য Light  •  Husband-এর জন্য Regular",13,0xFFFFFFFF,true);full(hero,small);
    spacer(root,14);
    LinearLayout planPanel=new LinearLayout(this);planPanel.setOrientation(LinearLayout.VERTICAL);planPanel.setBackground(bg(0xFFFFFFFF,20));pad(planPanel,14,12);full(root,planPanel);
-   full(planPanel,txt("🍽️  রান্নার প্ল্যান",16,ink,true));spacer(planPanel,8);
+   boolean followed=PlanStore.activeSmart(this);
+   LinearLayout followBox=new LinearLayout(this);followBox.setOrientation(LinearLayout.VERTICAL);followBox.setBackground(bg(0xFFE4F5E9,15));pad(followBox,12,10);full(planPanel,followBox);
+   full(followBox,txt("✅ Following: "+PlanStore.planName(followed),17,green,true));
+   full(followBox,txt("শুধু এই প্ল্যান থেকে দৈনিক রিমাইন্ডার আসবে।",13,secondary,false));
+   spacer(planPanel,12);
+   full(planPanel,txt("মেনু দেখো / এডিট করো",16,ink,true));spacer(planPanel,8);
    LinearLayout planRow=new LinearLayout(this);full(planPanel,planRow);
-   Button personal=button("My Personal Plan",!smartMode?green:0xFFF0F3F1,!smartMode?0xFFFFFFFF:ink);
-   Button smart=button("Smart Plan",smartMode?green:0xFFF0F3F1,smartMode?0xFFFFFFFF:ink);
+   Button personal=button("My Personal Plan",!smartMode?0xFF6555A0:0xFFF0F3F1,!smartMode?0xFFFFFFFF:ink);
+   Button smart=button("Smart Plan",smartMode?0xFF6555A0:0xFFF0F3F1,smartMode?0xFFFFFFFF:ink);
    LinearLayout.LayoutParams left=new LinearLayout.LayoutParams(0,-2,1);left.rightMargin=dp(7);planRow.addView(personal,left);planRow.addView(smart,new LinearLayout.LayoutParams(0,-2,1));
    personal.setOnClickListener(v->switchPlan(false));smart.setOnClickListener(v->switchPlan(true));spacer(planPanel,8);
-   full(planPanel,txt(smartMode?"Active: Smart Plan • রিমাইন্ডারে এই মেনু আসবে":"Active: My Personal Plan • পুরোনো মেনু ও এডিট অক্ষত",13,secondary,false));
+   if(smartMode!=followed){
+     full(planPanel,txt("Preview: "+PlanStore.planName(smartMode)+" • শুধু দেখছো, রিমাইন্ডার পরিবর্তন হয়নি।",13,secondary,true));
+     spacer(planPanel,8);Button follow=button("এই প্ল্যান Follow করো",green,0xFFFFFFFF);full(planPanel,follow);follow.setOnClickListener(v->followPlan(smartMode));
+   }else full(planPanel,txt("বর্তমানে ফলো করা প্ল্যানের মেনু দেখছো।",13,secondary,false));
    spacer(planPanel,8);
    Button create=button(PlanStore.hasSmart(this)?"⚙️  Smart Plan নতুন করে তৈরি করো":"✨  নিজের পছন্দে Smart Plan তৈরি করো",0xFFECE8FB,0xFF6555A0);
    full(planPanel,create);create.setOnClickListener(v->openSmart());
    spacer(root,14);
    LinearLayout reminderCard=new LinearLayout(this);reminderCard.setOrientation(LinearLayout.VERTICAL);reminderCard.setBackground(bg(0xFFE8F3EF,20));pad(reminderCard,14,12);full(root,reminderCard);
    LinearLayout reminderRow=new LinearLayout(this);reminderRow.setGravity(Gravity.CENTER_VERTICAL);full(reminderCard,reminderRow);
-   TextView reminderTitle=txt("🔔 দৈনিক রিমাইন্ডার",16,green,true);reminderRow.addView(reminderTitle,new LinearLayout.LayoutParams(0,-2,1));
+   TextView reminderTitle=txt("🔔 "+PlanStore.planName(smartMode)+" রিমাইন্ডার",15,green,true);reminderRow.addView(reminderTitle,new LinearLayout.LayoutParams(0,-2,1));
    Button configure=button("Edit",0xFFFFFFFF,green);reminderRow.addView(configure,new LinearLayout.LayoutParams(dp(68),-2));configure.setOnClickListener(v->reminders());
    reminderStatus=txt("",13,secondary,false);full(reminderCard,reminderStatus);updateReminderStatus();
    spacer(reminderCard,8);

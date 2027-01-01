@@ -24,9 +24,9 @@ final class KitchenReminder {
     static final int[] HOURS={10,18,22};
 
     static SharedPreferences prefs(Context c){return c.getSharedPreferences(PREFS,Context.MODE_PRIVATE);}
-    static int hour(Context c,int i){return prefs(c).getInt("rem_hour_"+i,HOURS[i]);}
-    static int minute(Context c,int i){return prefs(c).getInt("rem_min_"+i,0);}
-    static boolean enabled(Context c,int i){return prefs(c).getBoolean("rem_enabled_"+i,true);}
+    static int hour(Context c,boolean smart,int i){return PlanStore.reminderHour(c,smart,i);}
+    static int minute(Context c,boolean smart,int i){return PlanStore.reminderMinute(c,smart,i);}
+    static boolean enabled(Context c,boolean smart,int i){return PlanStore.reminderEnabled(c,smart,i);}
     static boolean exact(Context c){
         AlarmManager a=c.getSystemService(AlarmManager.class);
         return Build.VERSION.SDK_INT<31 || a.canScheduleExactAlarms();
@@ -46,22 +46,32 @@ final class KitchenReminder {
         ch.enableVibration(true);ch.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
         n.createNotificationChannel(ch);
     }
-    private static PendingIntent pending(Context c,int i,long when,int flags){
-        Intent intent=new Intent(c,KitchenReminderReceiver.class).setAction(ACTION).putExtra("slot",i).putExtra("when",when);
+    static final String PLAN_EXTRA="plan_smart";
+    private static PendingIntent pending(Context c,int i,long when,boolean smart,int flags){
+        Intent intent=new Intent(c,KitchenReminderReceiver.class).setAction(ACTION).putExtra("slot",i).putExtra("when",when).putExtra(PLAN_EXTRA,smart);
         return PendingIntent.getBroadcast(c,6000+i,intent,flags|PendingIntent.FLAG_IMMUTABLE);
     }
     static void scheduleAll(Context c){
-        channel(c);
+        PlanStore.ensureState(c);channel(c);
+        if(prefs(c).getBoolean(PlanStore.CLEAR_STALE,false)){
+            NotificationManager manager=c.getSystemService(NotificationManager.class);
+            for(int i=0;i<3;i++)manager.cancel(6100+i);manager.cancel(6999);
+            prefs(c).edit().putBoolean(PlanStore.CLEAR_STALE,false).apply();
+        }
         for(int i=0;i<3;i++)schedule(c,i);
     }
     static void schedule(Context c,int i){
         AlarmManager a=c.getSystemService(AlarmManager.class);
-        PendingIntent old=pending(c,i,0,PendingIntent.FLAG_NO_CREATE);
+        boolean smart=PlanStore.activeSmart(c);
+        PendingIntent old=pending(c,i,0,smart,PendingIntent.FLAG_NO_CREATE);
         if(old!=null){a.cancel(old);old.cancel();}
-        if(!enabled(c,i)){prefs(c).edit().remove("rem_when_"+i).apply();return;}
-        long when=MenuDates.nextAlarm(ZonedDateTime.now(),hour(c,i),minute(c,i));
-        prefs(c).edit().putLong("rem_when_"+i,when).apply();
-        PendingIntent p=pending(c,i,when,PendingIntent.FLAG_UPDATE_CURRENT);
+        if(!enabled(c,smart,i)){
+            prefs(c).edit().remove("rem_when_"+i).remove("rem_plan_"+i).apply();
+            c.getSystemService(NotificationManager.class).cancel(6100+i);return;
+        }
+        long when=MenuDates.nextAlarm(ZonedDateTime.now(),hour(c,smart,i),minute(c,smart,i));
+        prefs(c).edit().putLong("rem_when_"+i,when).putBoolean("rem_plan_"+i,smart).apply();
+        PendingIntent p=pending(c,i,when,smart,PendingIntent.FLAG_UPDATE_CURRENT);
         try{
             if(exact(c))a.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,when,p);
             else a.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,when,p);
@@ -74,31 +84,33 @@ final class KitchenReminder {
         }catch(IOException e){}
         return b.toString();
     }
-    static String[] meals(Context c,LocalDate date){return PlanStore.meals(c,PlanStore.rowForDate(c,date,PlanStore.activeSmart(c)),PlanStore.activeSmart(c));}
-    static String[] labels(Context c){
-        boolean smart=PlanStore.activeSmart(c);
+    static String[] meals(Context c,LocalDate date,boolean smart){return PlanStore.meals(c,PlanStore.rowForDate(c,date,smart),smart);}
+    static String[] meals(Context c,LocalDate date){return meals(c,date,PlanStore.activeSmart(c));}
+    static String[] labels(Context c,boolean smart){
         String[] names=new String[PlanStore.groups(c,smart)];
         for(int i=0;i<names.length;i++)names[i]=PlanStore.label(c,smart,i);
         return names;
     }
+    static String[] labels(Context c){return labels(c,PlanStore.activeSmart(c));}
     static final String MENUS_EXTRA="menu_snapshot";
     static final String LABELS_EXTRA="menu_labels";
     static String title(int slot){
         return slot==0?"নাস্তা ও দুপুরের মেনু":slot==1?"রাতের রান্না":"আগামীকালের রান্নার পরিকল্পনা";
     }
-    static Intent detailIntent(Context c,int slot,LocalDate date,int notificationId){
+    static Intent detailIntent(Context c,int slot,LocalDate date,int notificationId,boolean smart){
         return new Intent(c,ReminderDetailActivity.class).setAction(OPEN_ACTION)
-            .setData(Uri.parse("kitchen://menu/"+slot+"/"+date+"/"+notificationId))
+            .setData(Uri.parse("kitchen://menu/"+slot+"/"+date+"/"+notificationId+"/"+smart))
             .putExtra(DATE_EXTRA,date.toString()).putExtra(SLOT_EXTRA,slot)
-            .putExtra(NOTIFICATION_ID_EXTRA,notificationId)
-            .putExtra(MENUS_EXTRA,meals(c,date)).putExtra(LABELS_EXTRA,labels(c));
+            .putExtra(NOTIFICATION_ID_EXTRA,notificationId).putExtra(PLAN_EXTRA,smart)
+            .putExtra(MENUS_EXTRA,meals(c,date,smart)).putExtra(LABELS_EXTRA,labels(c,smart));
     }
     static Intent lastDetailIntent(Context c){
         SharedPreferences p=prefs(c);String saved=p.getString("last_reminder_date",null);
         if(saved==null)return null;
         try{
           int slot=Math.max(0,Math.min(2,p.getInt("last_reminder_slot",0)));
-          Intent intent=detailIntent(c,slot,LocalDate.parse(saved),-1);
+          boolean smart=p.getBoolean("last_reminder_smart",PlanStore.activeSmart(c));
+          Intent intent=detailIntent(c,slot,LocalDate.parse(saved),-1,smart);
           int n=p.getInt("last_reminder_groups",0);
           if(n>=1&&n<=2){
             String[] names=new String[n], menus=new String[6];
@@ -114,23 +126,24 @@ final class KitchenReminder {
         for(int j=0;j<names.length;j++)out.append("\n").append(names[j]).append(": ").append(m[i+j]);
         return out.toString();
     }
-    static void notifyMenu(Context c,int slot,LocalDate alarmDate,boolean test){
+    static void notifyMenu(Context c,int slot,LocalDate alarmDate,boolean test,boolean smart){
+        if(!test&&!PlanStore.shouldDeliver(c,smart,slot))return;
         channel(c);
         if(!notifications(c))return;
         LocalDate date=slot==2?alarmDate.plusDays(1):alarmDate;
-        String[] m=meals(c,date);String[] names=labels(c);
-        String title=title(slot);
+        String[] m=meals(c,date,smart);String[] names=labels(c,smart);
+        String title=PlanStore.planName(smart)+" • "+title(slot);
         String detail=slot==0?pair("নাস্তা",m,names,0)+"\n\n"+pair("দুপুর",m,names,2):
             slot==1?pair("রাত",m,names,4):pair("নাস্তা",m,names,0)+"\n\n"+pair("দুপুর",m,names,2)+"\n\n"+pair("রাত",m,names,4)+"\n\nঅ্যাপে সাপ্তাহিক বাজারের তালিকা দেখো।";
         if(test)title="টেস্ট • "+title;
         int ident=test?6999:6100+slot;
-        Intent open=detailIntent(c,slot,date,ident).putExtra(MENUS_EXTRA,m).putExtra(LABELS_EXTRA,names);
+        Intent open=detailIntent(c,slot,date,ident,smart).putExtra(MENUS_EXTRA,m).putExtra(LABELS_EXTRA,names);
         PendingIntent content=TaskStackBuilder.create(c)
-            .addNextIntent(new Intent(c,KitchenActivity.class).putExtra(DATE_EXTRA,date.toString()))
+            .addNextIntent(new Intent(c,KitchenActivity.class).putExtra(DATE_EXTRA,date.toString()).putExtra(PLAN_EXTRA,smart))
             .addNextIntent(open)
             .getPendingIntent(ident,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         if(!test){
-            SharedPreferences.Editor e=prefs(c).edit().putString("last_reminder_date",date.toString()).putInt("last_reminder_slot",slot).putInt("last_reminder_groups",names.length);
+            SharedPreferences.Editor e=prefs(c).edit().putString("last_reminder_date",date.toString()).putInt("last_reminder_slot",slot).putInt("last_reminder_groups",names.length).putBoolean("last_reminder_smart",smart);
             for(int j=0;j<names.length;j++)e.putString("last_reminder_label_"+j,names[j]);
             for(int j=0;j<6;j++)e.putString("last_reminder_menu_"+j,m[j]);e.apply();
         }

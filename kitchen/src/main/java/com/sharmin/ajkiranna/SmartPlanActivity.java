@@ -102,7 +102,7 @@ public class SmartPlanActivity extends Activity {
         LinearLayout body=col(cream,0,14);ScrollView scroll=new ScrollView(this);scroll.addView(body);
         add(body,text("২৮ দিন • ৩ বেলা • "+result.preferences.length+" গ্রুপ",19,green,true));space(body,6);
         add(body,text(count+"টি মূল খাবার থেকে তোমার নির্বাচনের সঙ্গে মিলিয়ে মেনু তৈরি হয়েছে। কোনো নিষেধ শিথিল করা হয়নি। সীমিত অপশনে কিছু খাবার পুনরাবৃত্তি হতে পারে।",13,muted,false));
-        if(PlanStore.hasSmart(this)){space(body,7);add(body,text("Save করলে আগের Smart Plan-এর এডিটগুলো বদলাবে। Personal Plan অপরিবর্তিত থাকবে।",13,orange,true));}
+        if(PlanStore.hasSmart(this)){space(body,7);add(body,text("Save করলে আগের Smart Plan-এর এডিটগুলো বদলাবে। Personal Plan ও বর্তমান Follow সেটিংস অপরিবর্তিত থাকবে।",13,orange,true));}
         space(body,10);
         String[] names={"সকালের নাস্তা","দুপুরের খাবার","রাতের খাবার"};
         for(int meal=0;meal<3;meal++){
@@ -110,9 +110,9 @@ public class SmartPlanActivity extends Activity {
             for(int i=0;i<result.preferences.length;i++){add(card,text(result.preferences[i].label+": "+result.menus[0][meal*2+i],15,ink,false));space(card,3);}
             space(body,8);
         }
-        add(body,text("মেনুর সাথে চার সপ্তাহের উপকরণের তালিকাও তৈরি হয়েছে। পরিমাণ পরিবারের প্রয়োজন অনুযায়ী ঠিক করো।",13,muted,false));
+        add(body,text("মেনু Save করলে শুধু Preview খুলবে। Follow না করলে এই প্ল্যান থেকে অটোমেটিক রিমাইন্ডার আসবে না। বাজারের তালিকাও তৈরি হয়েছে।",13,muted,false));
         new AlertDialog.Builder(this).setTitle("প্রথম দিনের নমুনা").setView(scroll).setNegativeButton("Cancel",null)
-            .setPositiveButton("Save & Activate",(d,w)->{
+            .setPositiveButton("Save & Preview",(d,w)->{
                 if(PlanStore.save(this,result)){setResult(RESULT_OK);finish();}
                 else new AlertDialog.Builder(this).setTitle("Save হয়নি").setMessage("আবার চেষ্টা করো।").setPositiveButton("ঠিক আছে",null).show();
             }).show();
