@@ -24,9 +24,12 @@ final class RulePlanner {
       }
     }
     static final class Preference{
-      final String label;final int diet,style,staple,budget,maxMinutes,excluded;final String custom;
+      final String label;final int diet,style,staple,budget,maxMinutes,excluded;final String custom; final boolean carryDinner;
       Preference(String label,int diet,int style,int staple,int budget,int maxMinutes,int excluded,String custom){
-        this.label=label;this.diet=diet;this.style=style;this.staple=staple;this.budget=budget;this.maxMinutes=maxMinutes;this.excluded=excluded;this.custom=custom;
+        this(label,diet,style,staple,budget,maxMinutes,excluded,custom,false);
+      }
+      Preference(String label,int diet,int style,int staple,int budget,int maxMinutes,int excluded,String custom,boolean carryDinner){
+        this.carryDinner=carryDinner;this.label=label;this.diet=diet;this.style=style;this.staple=staple;this.budget=budget;this.maxMinutes=maxMinutes;this.excluded=excluded;this.custom=custom;
       }
     }
     static final class Pick{
@@ -143,12 +146,21 @@ final class RulePlanner {
         for(int meal=0;meal<3;meal++){
           Pick shared=null;
           for(int person=0;person<preferences.length;person++){
+            if(meal==1&&preferences[person].carryDinner)continue;
             Pick pick=choose(meal==0?breakfasts.get(person):mains.get(person),counts.get(person),familyCounts.get(person),recent.get(person),prevProtein[person],shared,preferences[person],rng);
             result.picks[row][meal*2+person]=pick;result.menus[row][meal*2+person]=pick.title;
-            prevProtein[person]=pick.dish.protein;shopping.get(row/7).addAll(pick.ingredients);
+            prevProtein[person]=pick.dish.protein;
             if(person==0)shared=pick;
           }
         }
+      }
+      // A linked lunch is exactly yesterday's dinner, across week/month-cycle boundaries.
+      for(int row=0;row<28;row++)for(int person=0;person<preferences.length;person++){
+        if(preferences[person].carryDinner){
+          Pick dinner=result.picks[(row+27)%28][4+person];
+          result.picks[row][2+person]=dinner;result.menus[row][2+person]=dinner.title;
+        }
+        for(int meal=0;meal<3;meal++)shopping.get(row/7).addAll(result.picks[row][meal*2+person].ingredients);
       }
       for(int w=0;w<4;w++)result.groceries[w]=String.join(", ",shopping.get(w));
       return result;

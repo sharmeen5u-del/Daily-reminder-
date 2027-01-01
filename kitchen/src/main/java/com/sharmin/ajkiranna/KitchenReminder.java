@@ -52,7 +52,7 @@ final class KitchenReminder {
         return PendingIntent.getBroadcast(c,6000+i,intent,flags|PendingIntent.FLAG_IMMUTABLE);
     }
     static void scheduleAll(Context c){
-        PlanStore.ensureState(c);channel(c);
+        PlanStore.ensureCarryState(c);channel(c);
         if(prefs(c).getBoolean(PlanStore.CLEAR_STALE,false)){
             NotificationManager manager=c.getSystemService(NotificationManager.class);
             for(int i=0;i<3;i++)manager.cancel(6100+i);manager.cancel(6999);
@@ -131,6 +131,10 @@ final class KitchenReminder {
         String title=title(slot);
         String detail=slot==0?pair("নাস্তা",m,names,0)+"\n\n"+pair("দুপুর",m,names,2):
             slot==1?pair("রাত",m,names,4):pair("নাস্তা",m,names,0)+"\n\n"+pair("দুপুর",m,names,2)+"\n\n"+pair("রাত",m,names,4)+"\n\nঅ্যাপে সাপ্তাহিক বাজারের তালিকা দেখো।";
+        if(PlanStore.linkedLunch(c,0)||PlanStore.linkedLunch(c,1)){
+            if(slot==0)detail+="\n\nদুপুরে: গত রাতের রাখা খাবার (যাদের জন্য প্রযোজ্য)।";
+            if(slot==1||slot==2)detail+="\n\nরাতে আগামীকাল দুপুরের জন্যও রান্না রাখো।";
+        }
         if(test)title="টেস্ট • "+title;
         int ident=test?6999:6100+slot;
         Intent open=detailIntent(c,slot,date,ident).putExtra(MENUS_EXTRA,m).putExtra(LABELS_EXTRA,names);

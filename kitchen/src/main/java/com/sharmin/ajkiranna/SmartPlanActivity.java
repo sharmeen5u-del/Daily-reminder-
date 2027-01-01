@@ -17,7 +17,7 @@ public class SmartPlanActivity extends Activity {
     private GroupForm[] forms=new GroupForm[2];
     private SharedPreferences prefs;
     private static class GroupForm{
-        LinearLayout box;EditText name,custom;Spinner diet,style,staple,budget,time;Button exclusion;int mask;
+        LinearLayout box;EditText name,custom;Spinner diet,style,staple,budget,time;Switch carry;Button exclusion;int mask;
     }
     @Override protected void onCreate(Bundle saved){
         super.onCreate(saved);
@@ -51,9 +51,11 @@ public class SmartPlanActivity extends Activity {
         f.name=new EditText(this);f.name.setSingleLine(true);f.name.setTextSize(16);f.name.setFilters(new InputFilter[]{new InputFilter.LengthFilter(40)});f.name.setText(prefs.getString("personal_label_"+i,i==0?"Me":"Husband"));add(f.box,f.name);
         f.diet=selector(f.box,"খাবারের ধরন",RulePlanner.DIETS,prefs.getInt("personal_diet_"+i,0));
         f.style=selector(f.box,"ঝাল ও তেল",RulePlanner.STYLES,prefs.getInt("personal_style_"+i,i==0?0:1));
-        f.staple=selector(f.box,"দুপুর ও রাতের প্রধান খাবার",RulePlanner.STAPLES,prefs.getInt("personal_staple_"+i,0));
-        f.budget=selector(f.box,"খাবারের বাজেট (আনুমানিক)",RulePlanner.BUDGETS,Math.max(0,prefs.getInt("personal_budget_"+i,2)-1));
-        int t=prefs.getInt("personal_time_"+i,40);f.time=selector(f.box,"রান্নার সময় (আনুমানিক)",RulePlanner.TIMES,t<=20?0:t<=40?1:2);
+        f.staple=selector(f.box,"দুপুর ও রাতের প্রধান খাবার",RulePlanner.STAPLES,prefs.getInt("personal_staple_"+i,i==1?1:0));
+        f.carry=new Switch(this);f.carry.setText("রাতের রান্না পরের দিন দুপুরে");f.carry.setTextSize(14);f.carry.setTextColor(ink);
+        f.carry.setChecked(prefs.getBoolean("personal_carry_"+i,i==1));add(f.box,f.carry);
+        f.budget=selector(f.box,"খাবারের বাজেট (আনুমানিক)",RulePlanner.BUDGETS,Math.max(0,prefs.getInt("personal_budget_"+i,i==1?3:2)-1));
+        int t=prefs.getInt("personal_time_"+i,i==1?60:40);f.time=selector(f.box,"রান্নার সময় (আনুমানিক)",RulePlanner.TIMES,t<=20?0:t<=40?1:2);
         space(f.box,8);add(f.box,text("যে উপকরণগুলো বাদ দিতে চাও",13,muted,true));
         f.mask=prefs.getInt("personal_exclude_"+i,0);
         f.exclusion=button(exclusionText(f.mask),0xFFF0F2F5,ink);add(f.box,f.exclusion);f.exclusion.setOnClickListener(v->chooseExclusions(f));
@@ -84,7 +86,7 @@ public class SmartPlanActivity extends Activity {
         String name=f.name.getText().toString().trim();if(name.isEmpty())name=i==0?"Me":"Family";
         return new RulePlanner.Preference(name,f.diet.getSelectedItemPosition(),f.style.getSelectedItemPosition(),
             f.staple.getSelectedItemPosition(),f.budget.getSelectedItemPosition()+1,RulePlanner.TIME_VALUES[f.time.getSelectedItemPosition()],
-            f.mask,f.custom.getText().toString().trim());
+            f.mask,f.custom.getText().toString().trim(),f.carry.isChecked());
     }
     private void generate(){
         try{

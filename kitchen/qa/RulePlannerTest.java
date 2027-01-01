@@ -87,6 +87,30 @@ public final class RulePlannerTest{
    PlanStore.ensureState(c);check(PlanStore.reminderMinute(c,1)==30&&!PlanStore.shouldDeliver(c,1),"Migration does not run twice");
    FakePrefs clean=new FakePrefs();Context fresh=new Context(clean,Files.readString(assets.resolve("menus.txt")),Files.readString(assets.resolve("groceries.txt")));
    PlanStore.ensureState(fresh);check(PlanStore.groups(fresh)==2&&PlanStore.reminderHour(fresh,0)==10&&PlanStore.shouldDeliver(fresh,0),"New installation uses default menu and alarms");
+   check(catalog.size()>=128,"Expanded database retained");
+   for(int row=0;row<28;row++){
+     String[] current=PlanStore.meals(fresh,row);
+     check(current[3].equals(PlanStore.meals(fresh,(row+27)%28)[5]),"Default Husband lunch equals previous dinner including wraparound");
+     check(current[5].startsWith("ভাত + ")&&!current[5].contains("রুটি"),"Every default Husband dinner has rice, not roti");
+   }
+   check(!PlanStore.linkedLunch(fresh,0)&&PlanStore.linkedLunch(fresh,1),"Only Husband linked by default");
+   String originalMe=PlanStore.meals(fresh,0)[2];
+   clean.edit().putString(PlanStore.menuKey(27,5),"ভাত + CUSTOM DINNER").commit();
+   check(PlanStore.meals(fresh,0)[3].equals("ভাত + CUSTOM DINNER")&&PlanStore.meals(fresh,0)[2].equals(originalMe),"Dinner edit updates following lunch only");
+   RulePlanner.Preference carry=new RulePlanner.Preference("Husband",0,1,1,3,60,0,"",true);
+   RulePlanner.Result linked=RulePlanner.generate(catalog,new RulePlanner.Preference[]{me,carry},99);
+   validate(linked);
+   Set<String> proteins=new HashSet<>();
+   for(int row=0;row<28;row++){
+     check(linked.menus[row][3].equals(linked.menus[(row+27)%28][5]),"Generated lunch matches previous dinner");
+     check(linked.menus[row][5].startsWith("ভাত + "),"Generated rice-only husband dinner");
+     proteins.add(linked.picks[row][5].dish.protein);
+   }
+   check(proteins.size()>=4,"Generated dinner protein variety");
+   check(PlanStore.save(fresh,linked)&&PlanStore.linkedLunch(fresh,1),"Generated carryover saved to current plan");
+   clean.edit().putString(PlanStore.menuKey(6,5),"ভাত + EDITED WEEK BOUNDARY").commit();
+   check(PlanStore.meals(fresh,7)[3].equals("ভাত + EDITED WEEK BOUNDARY"),"Generated edits propagate across weeks");
+   PlanStore.ensureCarryState(fresh);check(PlanStore.reminderHour(fresh,0)==10,"Carry upgrade retains reminder times");
    System.out.println("PASS: "+checks+" rule-based plan, grocery, diet/exclusion, strict failure, variety and preservation assertions; catalog="+catalog.size());
  }
 }

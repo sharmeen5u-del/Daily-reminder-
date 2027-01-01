@@ -71,7 +71,8 @@ public class ReminderDetailActivity extends Activity {
             add(card,text(icons[meal]+"  "+mealNames[meal],19,ink,true));space(card,10);
             for(int j=0;j<names.length;j++){
                 LinearLayout plate=col(j==0?0xFFEAF5EE:0xFFFFEFE4,14,13);add(card,plate);
-                add(plate,text(names[j],13,j==0?green:orange,true));space(plate,3);add(plate,text(menus[meal*2+j],17,ink,true));
+                add(plate,text(names[j],13,j==0?green:orange,true));space(plate,3);
+                if(PlanStore.linkedLunch(this,j)&&meal!=0){add(plate,text(meal==1?"গত রাতের রান্না":"আগামীকালের দুপুরের জন্যও",12,muted,false));space(plate,3);}add(plate,text(menus[meal*2+j],17,ink,true));
                 if(j+1<names.length)space(card,9);
             }
             space(content,13);

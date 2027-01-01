@@ -23,6 +23,13 @@ final class PlanStore {
         for(int i=0;i<3;i++)e.remove("rem_plan_"+i).remove("rem_when_"+i);
         e.commit();
     }
+    static synchronized void ensureCarryState(Context c){
+        ensureState(c);SharedPreferences p=prefs(c);
+        if(!p.getBoolean("carry_upgrade_v4",false)){
+            p.edit().putBoolean("carry_upgrade_v4",true).putBoolean(CLEAR_STALE,true)
+             .remove("last_reminder_date").commit();
+        }
+    }
     static boolean generated(Context c){return prefs(c).getBoolean(GENERATED,false);}
     static int reminderHour(Context c,int slot){ensureState(c);return prefs(c).getInt("rem_hour_"+slot,DEFAULT_HOURS[slot]);}
     static int reminderMinute(Context c,int slot){ensureState(c);return prefs(c).getInt("rem_min_"+slot,0);}
@@ -46,15 +53,28 @@ final class PlanStore {
     }
     static int groups(Context c){return generated(c)?Math.max(1,Math.min(2,prefs(c).getInt("personal_group_count",2))):2;}
     static String label(Context c,int group){return generated(c)?prefs(c).getString("personal_label_"+group,group==0?"Me":"Husband"):group==0?"Me":"Husband";}
+    static boolean linkedLunch(Context c,int group){
+        if(group<0||group>=groups(c))return false;
+        boolean defaultLink=group==1&&(!generated(c)||label(c,group).equalsIgnoreCase("Husband"));
+        return generated(c)?prefs(c).getBoolean("personal_carry_"+group,defaultLink):defaultLink;
+    }
+    static int previousRow(int row){return Math.floorMod(row-1,28);}
     static String menuKey(int row,int index){return "menu_"+row+"_"+index;}
     static String groceryKey(int week){return "grocery_"+week;}
-    static String[] meals(Context c,int row){
+    private static String[] rawMeals(Context c,int row){
         String[] result=new String[6];SharedPreferences p=prefs(c);
         String[] lines=KitchenReminder.asset(c,"menus.txt").split("\n");
         String[] defaults=row>=0&&row<lines.length?lines[row].split("\\|",-1):new String[0];
         for(int j=0;j<6;j++){
             String base=generated(c)?p.getString("personal_base_menu_"+row+"_"+j,""):j<defaults.length?defaults[j]:"রান্নার পরিকল্পনা Edit করো";
             result[j]=p.getString(menuKey(row,j),base);
+        }
+        return result;
+    }
+    static String[] meals(Context c,int row){
+        String[] result=rawMeals(c,row);
+        for(int group=0;group<groups(c);group++){
+            if(linkedLunch(c,group))result[2+group]=rawMeals(c,previousRow(row))[4+group];
         }
         return result;
     }
@@ -74,7 +94,7 @@ final class PlanStore {
             RulePlanner.Preference p=plan.preferences[i];
             e.putString("personal_label_"+i,p.label).putInt("personal_diet_"+i,p.diet).putInt("personal_style_"+i,p.style)
              .putInt("personal_staple_"+i,p.staple).putInt("personal_budget_"+i,p.budget).putInt("personal_time_"+i,p.maxMinutes)
-             .putInt("personal_exclude_"+i,p.excluded).putString("personal_custom_"+i,p.custom);
+             .putBoolean("personal_carry_"+i,p.carryDinner).putInt("personal_exclude_"+i,p.excluded).putString("personal_custom_"+i,p.custom);
         }
         e.putBoolean(GENERATED,true).putBoolean(CLEAR_STALE,true).remove("last_reminder_date");
         return e.commit();

@@ -107,7 +107,7 @@ public class KitchenActivity extends Activity {
   private void pad(View v,int h,int vspace){v.setPadding(dp(h),dp(vspace),dp(h),dp(vspace));}
   private String read(String asset){StringBuilder b=new StringBuilder();try(BufferedReader r=new BufferedReader(new InputStreamReader(getAssets().open(asset),"UTF-8"))){String line;while((line=r.readLine())!=null){b.append(line).append("\n");}}catch(Exception e){}return b.toString();}
   private void loadMenu(){
-    PlanStore.ensureState(this);
+    PlanStore.ensureCarryState(this);
     for(int i=0;i<28;i++)plan[i]=PlanStore.meals(this,i);
     for(int i=0;i<4;i++)groceries[i]=PlanStore.grocery(this,i);
   }
@@ -156,6 +156,9 @@ public class KitchenActivity extends Activity {
    LinearLayout context=new LinearLayout(this);context.setOrientation(LinearLayout.VERTICAL);context.setBackground(bg(0xFFECE8FB,20));pad(context,16,12);full(root,context);
    full(context,txt("📅  Week "+(week+1)+"  •  "+dayNames[day]+"বার",17,0xFF6555A0,true));
    full(context,txt("একই খাবারের মূল রান্না থেকে ভাগ করে মসলা আলাদা করা যায়।",13,secondary,false));
+   if(PlanStore.linkedLunch(this,0)||PlanStore.linkedLunch(this,1)){
+       spacer(context,4);full(context,txt("রাতে পরের দিনের দুপুরের জন্যও রান্না রাখো।",13,secondary,true));
+   }
    spacer(root,16);
    menuArea=new LinearLayout(this);menuArea.setOrientation(LinearLayout.VERTICAL);full(root,menuArea);
    for(int meal=0;meal<3;meal++)mealCard(meal);
@@ -165,6 +168,10 @@ public class KitchenActivity extends Activity {
    Button tips=button("✨  কম কষ্টে দুই ধরনের রান্নার টিপস",0xFFE8F3EF,green);full(root,tips);tips.setOnClickListener(v->tips());
    spacer(root,9);
    Button acidity=button("🌿  অ্যাসিডিটি হলে খাবারের টিপস",0xFFFBEBD8,ink);full(root,acidity);acidity.setOnClickListener(v->acidityTips());
+   if(PlanStore.linkedLunch(this,0)||PlanStore.linkedLunch(this,1)){
+       spacer(root,9);Button storage=button("❄️  রাতের রান্না নিরাপদে রাখার নিয়ম",0xFFE8F3EF,green);full(root,storage);
+       storage.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("রাতের রান্না নিরাপদে রাখো").setMessage("পরের দিনের অংশ দ্রুত ছোট পাত্রে ভাগ করে ফ্রিজে রাখো (৪°C বা কম)। ভাত আদর্শভাবে ১ ঘণ্টার মধ্যে ঠান্ডা করে ফ্রিজে রাখো, ২৪ ঘণ্টার মধ্যে খাও এবং একবারই ভালোভাবে গরম করো। অন্য রান্না ২ ঘণ্টার মধ্যে ফ্রিজে রাখো (৩২°C-এর বেশি গরমে ১ ঘণ্টার মধ্যে)। খাওয়ার আগে পুরোটা ভালোভাবে গরম করো। সারারাত ঘরের তাপমাত্রায় রেখো না।\n\nসূত্র: USDA FoodSafety.gov ও UK Food Standards Agency.").setPositiveButton("ঠিক আছে",null).show());
+   }
    spacer(root,18);
    TextView note=txt("সব মেনু Edit করা যাবে। রান্নার পরিকল্পনা ফোনেই সংরক্ষিত থাকে, Login বা Internet লাগে না। ঝাল, তেল ও খাবারের পরিমাণ তোমার সহনশীলতা অনুযায়ী ঠিক করো।",13,secondary,false);full(root,note);spacer(root,30);
   }
@@ -179,18 +186,24 @@ public class KitchenActivity extends Activity {
     LinearLayout sub=new LinearLayout(this);sub.setOrientation(LinearLayout.VERTICAL);pad(sub,13,12);sub.setBackground(bg(person==0?0xFFF0F9F4:0xFFFFF4EC,16));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(9);card.addView(sub,lp);
     LinearLayout labelRow=new LinearLayout(this);labelRow.setGravity(Gravity.CENTER_VERTICAL);full(sub,labelRow);
     TextView badge=txt((person==0?"🥗  ":"🍛  ")+PlanStore.label(this,person),12,person==0?green:orange,true);labelRow.addView(badge,new LinearLayout.LayoutParams(0,-2,1));
-    TextView edit=txt("✎ Edit",13,secondary,true);pad(edit,6,6);labelRow.addView(edit);edit.setOnClickListener(v->editMeal(row,fMeal,fPerson));
+    boolean linked=meal==1&&PlanStore.linkedLunch(this,person);
+    TextView edit=txt(linked?"✎ গত রাত":"✎ Edit",13,secondary,true);pad(edit,6,6);labelRow.addView(edit);edit.setOnClickListener(v->editMeal(row,fMeal,fPerson));
     spacer(sub,3);
+    if(linked){full(sub,txt("গত রাতের রান্না",12,secondary,false));spacer(sub,3);}
+    if(meal==2&&PlanStore.linkedLunch(this,person)){full(sub,txt("আগামীকালের দুপুরের জন্যও",12,secondary,false));spacer(sub,3);}
     TextView food=txt(plan[row][ix],16,ink,true);full(sub,food);food.setOnClickListener(v->editMeal(row,fMeal,fPerson));
    }
   }
   private void editMeal(int row,int meal,int person){
-   int index=meal*2+person;EditText e=new EditText(this);e.setText(plan[row][index]);e.setTextSize(17);e.setMinLines(2);e.setGravity(Gravity.TOP);e.setSelectAllOnFocus(true);
+   boolean redirect=meal==1&&PlanStore.linkedLunch(this,person);
+   final int editedRow=redirect?PlanStore.previousRow(row):row;
+   final int editedMeal=redirect?2:meal;
+   int index=editedMeal*2+person;EditText e=new EditText(this);e.setText(plan[editedRow][index]);e.setTextSize(17);e.setMinLines(2);e.setGravity(Gravity.TOP);e.setSelectAllOnFocus(true);
    LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);pad(body,18,8);full(body,txt(PlanStore.label(this,person),15,secondary,true));full(body,e);
-   new AlertDialog.Builder(this).setTitle(labels[meal]+" • "+dayNames[day]).setView(body)
+   new AlertDialog.Builder(this).setTitle(redirect?"গত রাতের রান্না • "+dayNames[editedRow%7]:labels[meal]+" • "+dayNames[day]).setView(body)
     .setNegativeButton("Cancel",null)
-    .setNeutralButton("Reset",(d,w)->{prefs.edit().remove(PlanStore.menuKey(row,index)).apply();loadMenu();build();})
-    .setPositiveButton("Save",(d,w)->{String v=e.getText().toString().trim();if(v.length()>0){prefs.edit().putString(PlanStore.menuKey(row,index),v).apply();plan[row][index]=v;build();}}).show();
+    .setNeutralButton("Reset",(d,w)->{prefs.edit().remove(PlanStore.menuKey(editedRow,index)).apply();loadMenu();build();})
+    .setPositiveButton("Save",(d,w)->{String v=e.getText().toString().trim();if(v.length()>0){prefs.edit().putString(PlanStore.menuKey(editedRow,index),v).apply();loadMenu();build();}}).show();
   }
   private void shopping(){
    LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);pad(box,18,12);
