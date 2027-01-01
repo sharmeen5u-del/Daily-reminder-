@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<application android:label="আজ কী রান্না?" android:theme="@style/KitchenTheme" android:allowBackup="true" android:supportsRtl="true">
+<activity android:name=".KitchenActivity" android:exported="true">
+<intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+</activity>
+</application></manifest>

@@ -1,0 +1,30 @@
+name: Build Aj Ki Ranna APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'kitchen/**'
+      - 'settings.gradle'
+      - '.github/workflows/build-kitchen.yml'
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Build kitchen app
+        run: gradle --no-daemon :kitchen:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AjKiRanna-APK
+          path: kitchen/build/outputs/apk/debug/kitchen-debug.apk
+          if-no-files-found: error
