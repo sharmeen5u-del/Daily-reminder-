@@ -26,9 +26,44 @@ final class PlanStore {
     static synchronized void ensureCarryState(Context c){
         ensureState(c);SharedPreferences p=prefs(c);
         if(!p.getBoolean("carry_upgrade_v4",false)){
-            p.edit().putBoolean("carry_upgrade_v4",true).putBoolean(CLEAR_STALE,true)
+            SharedPreferences.Editor e=p.edit();
+            // Upgrade the existing Husband dinner if a user previously saved a
+            // roti-based dinner; keep the curry/side dishes and all Me edits.
+            // Respect explicit rice exclusions in a previously generated profile.
+            if(groups(c)==2&&label(c,1).equalsIgnoreCase("Husband")){
+                boolean riceExcluded=false;
+                for(String term:RulePlanner.customTerms(p.getString("personal_custom_1",""))){
+                    if("চাল".contains(term)||"ভাত".contains(term))riceExcluded=true;
+                }
+                if(!riceExcluded){
+                    for(int row=0;row<28;row++){
+                        String editKey=menuKey(row,5),baseKey="personal_base_menu_"+row+"_5";
+                        String edited=p.getString(editKey,null);
+                        if(edited!=null)e.putString(editKey,riceDinner(edited));
+                        if(generated(c)){
+                            String base=p.getString(baseKey,null);
+                            if(base!=null)e.putString(baseKey,riceDinner(base));
+                        }
+                    }
+                    if(generated(c)){
+                        e.putInt("personal_staple_1",1);
+                        for(int w=0;w<4;w++){
+                            for(String key:new String[]{groceryKey(w),"personal_base_grocery_"+w}){
+                                String list=p.getString(key,null);
+                                if(list!=null&&!list.contains("চাল"))e.putString(key,"চাল, "+list);
+                            }
+                        }
+                    }
+                }
+            }
+            e.putBoolean("carry_upgrade_v4",true).putBoolean(CLEAR_STALE,true)
              .remove("last_reminder_date").commit();
         }
+    }
+    private static String riceDinner(String value){
+        if(value.isEmpty())return value;
+        String rice=value.replace("আটার রুটি","ভাত").replace("রুটি","ভাত");
+        return rice.contains("ভাত")?rice:"ভাত + "+rice;
     }
     static boolean generated(Context c){return prefs(c).getBoolean(GENERATED,false);}
     static int reminderHour(Context c,int slot){ensureState(c);return prefs(c).getInt("rem_hour_"+slot,DEFAULT_HOURS[slot]);}

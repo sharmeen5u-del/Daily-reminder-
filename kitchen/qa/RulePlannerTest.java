@@ -111,6 +111,11 @@ public final class RulePlannerTest{
    clean.edit().putString(PlanStore.menuKey(6,5),"ভাত + EDITED WEEK BOUNDARY").commit();
    check(PlanStore.meals(fresh,7)[3].equals("ভাত + EDITED WEEK BOUNDARY"),"Generated edits propagate across weeks");
    PlanStore.ensureCarryState(fresh);check(PlanStore.reminderHour(fresh,0)==10,"Carry upgrade retains reminder times");
+   FakePrefs upgrade=new FakePrefs();Context upgraded=new Context(upgrade,Files.readString(assets.resolve("menus.txt")),Files.readString(assets.resolve("groceries.txt")));
+   upgrade.edit().putString("menu_5_5","রুটি + মুরগির ঝোল").putString("menu_5_4","MY DINNER").commit();
+   PlanStore.ensureCarryState(upgraded);
+   check(PlanStore.meals(upgraded,5)[5].equals("ভাত + মুরগির ঝোল")&&PlanStore.meals(upgraded,6)[3].equals("ভাত + মুরগির ঝোল"),"Existing Husband roti edit migrated to rice and linked lunch");
+   check(PlanStore.meals(upgraded,5)[4].equals("MY DINNER"),"Me edits untouched on migration");
    System.out.println("PASS: "+checks+" rule-based plan, grocery, diet/exclusion, strict failure, variety and preservation assertions; catalog="+catalog.size());
  }
 }
