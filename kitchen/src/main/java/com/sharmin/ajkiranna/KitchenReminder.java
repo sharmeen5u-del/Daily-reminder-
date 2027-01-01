@@ -77,7 +77,7 @@ final class KitchenReminder {
         return result;
     }
     private static String pair(String title,String[] m,int i){
-        return title+"\nআমার: "+m[i]+"\nস্বামীর: "+m[i+1];
+        return title+"\nMe: "+m[i]+"\nHusband: "+m[i+1];
     }
     static void notifyMenu(Context c,int slot,LocalDate alarmDate,boolean test){
         channel(c);
