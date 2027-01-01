@@ -10,6 +10,9 @@ import android.widget.*;
 import java.io.*;
 import java.text.*;
 import java.util.*;
+import java.time.LocalDate;
+import android.provider.Settings;
+import android.net.Uri;
 
 public class KitchenActivity extends Activity {
   private final int ink=0xFF283247,secondary=0xFF637087,orange=0xFFE77A4F,cream=0xFFFFF7F1,green=0xFF328E77;
@@ -23,8 +26,73 @@ public class KitchenActivity extends Activity {
   private int week=0,day=0;
   private android.content.SharedPreferences prefs;
   private ScrollView screen;
+  private TextView reminderStatus;
+  private boolean lastExact;
+  private final int NOTIFICATION_REQUEST=41;
+  private void chooseDate(LocalDate date){day=MenuDates.day(date);week=MenuDates.week(date);}
+  private void selectIntentDate(Intent intent){
+    LocalDate d=LocalDate.now();
+    if(intent!=null && intent.hasExtra(KitchenReminder.DATE_EXTRA)){
+      try{d=LocalDate.parse(intent.getStringExtra(KitchenReminder.DATE_EXTRA));}catch(Exception ignored){}
+    }
+    chooseDate(d);
+  }
 
-  @Override public void onCreate(Bundle b){super.onCreate(b);getWindow().setStatusBarColor(cream);getWindow().setNavigationBarColor(cream);getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);getWindow().getDecorView().setFitsSystemWindows(true);prefs=getSharedPreferences("kitchen_plan_v1",MODE_PRIVATE);loadMenu();Calendar c=Calendar.getInstance();day=(c.get(Calendar.DAY_OF_WEEK)+5)%7;week=Math.floorMod(c.get(Calendar.WEEK_OF_YEAR)-1,4);build();}
+  @Override public void onCreate(Bundle b){super.onCreate(b);getWindow().setStatusBarColor(cream);getWindow().setNavigationBarColor(cream);getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);getWindow().getDecorView().setFitsSystemWindows(true);prefs=getSharedPreferences(KitchenReminder.PREFS,MODE_PRIVATE);loadMenu();selectIntentDate(getIntent());KitchenReminder.channel(this);lastExact=KitchenReminder.exact(this);KitchenReminder.scheduleAll(this);build();askNotificationsOnce();}
+  @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);selectIntentDate(intent);loadMenu();build();}
+  @Override protected void onResume(){super.onResume();if(prefs!=null){boolean exact=KitchenReminder.exact(this);if(exact!=lastExact){lastExact=exact;KitchenReminder.scheduleAll(this);}updateReminderStatus();}}
+  @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] grantResults){super.onRequestPermissionsResult(requestCode,permissions,grantResults);if(requestCode==NOTIFICATION_REQUEST){KitchenReminder.scheduleAll(this);updateReminderStatus();}}
+  private void askNotificationsOnce(){
+    if(Build.VERSION.SDK_INT>=33 && !KitchenReminder.notifications(this) && !prefs.getBoolean("notif_asked_v2",false)){
+      prefs.edit().putBoolean("notif_asked_v2",true).apply();
+      requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},NOTIFICATION_REQUEST);
+    }
+  }
+  private String timeText(int h,int m){return String.format(java.util.Locale.US,"%d:%02d %s",h%12==0?12:h%12,m,h<12?"AM":"PM");}
+  private void updateReminderStatus(){
+    if(reminderStatus==null)return;
+    java.util.ArrayList<String> times=new java.util.ArrayList<>();
+    for(int i=0;i<3;i++)if(KitchenReminder.enabled(this,i))times.add(timeText(KitchenReminder.hour(this,i),KitchenReminder.minute(this,i)));
+    String state=times.isEmpty()?"সব রিমাইন্ডার বন্ধ":String.join("  •  ",times);
+    if(!KitchenReminder.notifications(this))state+="\nNotification permission বন্ধ";
+    else if(!KitchenReminder.exact(this))state+="\nব্যাটারি সেটিং অনুযায়ী সময় কিছুটা পিছাতে পারে";
+    reminderStatus.setText(state);
+  }
+  private void notificationSettings(){
+    try{startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));}catch(Exception e){startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));}
+  }
+  private void exactSettings(){
+    if(Build.VERSION.SDK_INT>=31&&!KitchenReminder.exact(this)){
+      try{startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:"+getPackageName())));}catch(Exception e){Toast.makeText(this,"ফোনের Alarms & reminders সেটিং দেখো",Toast.LENGTH_LONG).show();}
+    }else Toast.makeText(this,"ঠিক সময়ের অনুমতি চালু আছে",Toast.LENGTH_SHORT).show();
+  }
+  private void reminders(){
+    final int[] hours=new int[3],minutes=new int[3];final boolean[] enabled=new boolean[3];
+    ScrollView scroll=new ScrollView(this);LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);pad(body,16,12);scroll.addView(body);
+    for(int i=0;i<3;i++){
+      final int idx=i;hours[i]=KitchenReminder.hour(this,i);minutes[i]=KitchenReminder.minute(this,i);enabled[i]=KitchenReminder.enabled(this,i);
+      LinearLayout item=new LinearLayout(this);item.setOrientation(LinearLayout.VERTICAL);item.setBackground(bg(0xFFF0F9F4,16));pad(item,12,10);full(body,item);
+      Switch toggle=new Switch(this);toggle.setText(KitchenReminder.LABELS[i]);toggle.setTextColor(ink);toggle.setTextSize(15);toggle.setChecked(enabled[i]);full(item,toggle);
+      Button time=button(timeText(hours[i],minutes[i]),0xFFFFFFFF,ink);full(item,time);
+      time.setEnabled(enabled[i]);toggle.setOnCheckedChangeListener((b,isChecked)->{enabled[idx]=isChecked;time.setEnabled(isChecked);});
+      time.setOnClickListener(v->new TimePickerDialog(this,(picker,h,m)->{hours[idx]=h;minutes[idx]=m;time.setText(timeText(h,m));},hours[idx],minutes[idx],false).show());
+      spacer(body,10);
+    }
+    full(body,txt("ফোনের স্বাভাবিক notification sound ও vibration ব্যবহার হবে। ট্যাপ করলে সংশ্লিষ্ট দিনের মেনু খুলবে।",13,secondary,false));spacer(body,8);
+    if(!KitchenReminder.notifications(this)){
+      Button permit=button("Notification চালু করো",0xFFFFE5CE,ink);full(body,permit);permit.setOnClickListener(v->notificationSettings());spacer(body,8);
+    }
+    if(Build.VERSION.SDK_INT>=31&&!KitchenReminder.exact(this)){
+      Button exact=button("ঠিক সময়ে রিমাইন্ডারের অনুমতি",0xFFE8E2FA,ink);full(body,exact);exact.setOnClickListener(v->exactSettings());spacer(body,8);
+    }
+    Button test=button("একটি টেস্ট নোটিফিকেশন",0xFFE8EEF8,ink);full(body,test);
+    test.setOnClickListener(v->{if(KitchenReminder.notifications(this))KitchenReminder.notifyMenu(this,0,LocalDate.now(),true);else notificationSettings();});
+    new AlertDialog.Builder(this).setTitle("🔔 দৈনিক রিমাইন্ডার").setView(scroll).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{
+      android.content.SharedPreferences.Editor e=prefs.edit();
+      for(int i=0;i<3;i++)e.putInt("rem_hour_"+i,hours[i]).putInt("rem_min_"+i,minutes[i]).putBoolean("rem_enabled_"+i,enabled[i]);
+      e.apply();KitchenReminder.scheduleAll(this);updateReminderStatus();Toast.makeText(this,"রিমাইন্ডার সেভ হয়েছে",Toast.LENGTH_SHORT).show();
+    }).show();
+  }
 
   private int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+0.5f);}
   private TextView txt(String s,int sp,int color,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(sp);t.setTextColor(color);t.setIncludeFontPadding(true);if(bold)t.setTypeface(null,Typeface.BOLD);return t;}
@@ -44,17 +112,24 @@ public class KitchenActivity extends Activity {
    TextView brand=txt("🍳  আজ কী রান্না?",28,0xFFFFFFFF,true);full(hero,brand);spacer(hero,6);
    full(hero,txt("একটা প্ল্যান, দুজনের পছন্দ",15,0xFFFFF3EA,false));spacer(hero,8);
    TextView small=txt("তোমার জন্য Light  •  Husband-এর জন্য Regular",13,0xFFFFFFFF,true);full(hero,small);
+   spacer(root,14);
+   LinearLayout reminderCard=new LinearLayout(this);reminderCard.setOrientation(LinearLayout.VERTICAL);reminderCard.setBackground(bg(0xFFE8F3EF,20));pad(reminderCard,14,12);full(root,reminderCard);
+   LinearLayout reminderRow=new LinearLayout(this);reminderRow.setGravity(Gravity.CENTER_VERTICAL);full(reminderCard,reminderRow);
+   TextView reminderTitle=txt("🔔 দৈনিক রিমাইন্ডার",16,green,true);reminderRow.addView(reminderTitle,new LinearLayout.LayoutParams(0,-2,1));
+   Button configure=button("Edit",0xFFFFFFFF,green);reminderRow.addView(configure,new LinearLayout.LayoutParams(dp(68),-2));configure.setOnClickListener(v->reminders());
+   reminderStatus=txt("",13,secondary,false);full(reminderCard,reminderStatus);updateReminderStatus();
    spacer(root,17);
    LinearLayout weekRow=new LinearLayout(this);weekRow.setGravity(Gravity.CENTER_VERTICAL);full(root,weekRow);
    TextView title=txt("৪ সপ্তাহের মেনু",20,ink,true);weekRow.addView(title,new LinearLayout.LayoutParams(0,-2,1));
-   Button today=button("⌖ আজ",0xFFE4F5E9,green);weekRow.addView(today,new LinearLayout.LayoutParams(dp(74),-2));today.setOnClickListener(v->{Calendar c=Calendar.getInstance();day=(c.get(Calendar.DAY_OF_WEEK)+5)%7;week=Math.floorMod(c.get(Calendar.WEEK_OF_YEAR)-1,4);build();});
+   Button today=button("⌖ আজ",0xFFE4F5E9,green);weekRow.addView(today,new LinearLayout.LayoutParams(dp(74),-2));today.setOnClickListener(v->{chooseDate(LocalDate.now());build();});
    spacer(root,9);
    LinearLayout weeks=new LinearLayout(this);weeks.setOrientation(LinearLayout.HORIZONTAL);full(root,weeks);
-   for(int w=0;w<4;w++){final int ix=w;Button chip=button("Week "+(w+1),w==week?orange:0xFFF5E8DF,w==week?0xFFFFFFFF:ink);chip.setTextSize(13);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(47),1);lp.rightMargin=w==3?0:dp(6);weeks.addView(chip,lp);chip.setOnClickListener(v->{week=ix;build();});}
+   for(int w=0;w<4;w++){final int ix=w;Button chip=button("Week "+(w+1),w==week?orange:0xFFF5E8DF,w==week?0xFFFFFFFF:ink);chip.setTextSize(13);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.rightMargin=w==3?0:dp(6);weeks.addView(chip,lp);chip.setOnClickListener(v->{week=ix;build();});}
    spacer(root,15);
    full(root,txt("দিন নির্বাচন করো",15,secondary,true));spacer(root,8);
    HorizontalScrollView hsv=new HorizontalScrollView(this);hsv.setHorizontalScrollBarEnabled(false);full(root,hsv);LinearLayout days=new LinearLayout(this);days.setOrientation(LinearLayout.HORIZONTAL);hsv.addView(days);
    for(int d=0;d<7;d++){final int ix=d;Button b=button(dayNames[d],d==day?green:0xFFFFFFFF,d==day?0xFFFFFFFF:ink);b.setTextSize(14);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(73),dp(51));lp.rightMargin=dp(8);days.addView(b,lp);b.setOnClickListener(v->{day=ix;build();});}
+   hsv.post(()->hsv.smoothScrollTo(Math.max(0,day*dp(81)-dp(81)),0));
    spacer(root,16);
    LinearLayout context=new LinearLayout(this);context.setOrientation(LinearLayout.VERTICAL);context.setBackground(bg(0xFFECE8FB,20));pad(context,16,12);full(root,context);
    full(context,txt("📅  Week "+(week+1)+"  •  "+dayNames[day]+"বার",17,0xFF6555A0,true));
@@ -66,6 +141,8 @@ public class KitchenActivity extends Activity {
    Button shop=button("🛒  এই সপ্তাহের বাজারের তালিকা",0xFF395F90,0xFFFFFFFF);full(root,shop);shop.setOnClickListener(v->shopping());
    spacer(root,9);
    Button tips=button("✨  কম কষ্টে দুই ধরনের রান্নার টিপস",0xFFE8F3EF,green);full(root,tips);tips.setOnClickListener(v->tips());
+   spacer(root,9);
+   Button acidity=button("🌿  অ্যাসিডিটি হলে খাবারের টিপস",0xFFFBEBD8,ink);full(root,acidity);acidity.setOnClickListener(v->acidityTips());
    spacer(root,18);
    TextView note=txt("সব মেনু Edit করা যাবে। রান্নার পরিকল্পনা ফোনেই সংরক্ষিত থাকে, Login বা Internet লাগে না। ঝাল, তেল ও খাবারের পরিমাণ তোমার সহনশীলতা অনুযায়ী ঠিক করো।",13,secondary,false);full(root,note);spacer(root,30);
   }
@@ -96,10 +173,14 @@ public class KitchenActivity extends Activity {
   private void shopping(){
    LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);pad(box,18,12);
    full(box,txt("Week "+(week+1)+"  •  বাজারের তালিকা",18,ink,true));spacer(box,7);
-   final EditText input=new EditText(this);input.setMinLines(6);input.setGravity(Gravity.TOP);input.setText(groceries[week].replace(", ","\n• ").replaceFirst("^","• "));full(box,input);
+   final EditText input=new EditText(this);input.setMinLines(6);input.setMaxLines(10);input.setVerticalScrollBarEnabled(true);input.setGravity(Gravity.TOP);input.setText(groceries[week].replace(", ","\n• ").replaceFirst("^","• "));full(box,input);
    new AlertDialog.Builder(this).setTitle("🛒  বাজারের তালিকা").setView(box).setNegativeButton("Close",null)
     .setNeutralButton("Share",(d,w)->{Intent send=new Intent(Intent.ACTION_SEND);send.setType("text/plain");send.putExtra(Intent.EXTRA_TEXT,"Week "+(week+1)+" shopping:\n"+input.getText());startActivity(Intent.createChooser(send,"Share market list"));})
     .setPositiveButton("Save",(d,w)->{String result=input.getText().toString().replace("• ","").replace("\n",", ");prefs.edit().putString("grocery_"+week,result).apply();groceries[week]=result;}).show();
+  }
+  private void acidityTips(){
+   String tip="• কম তেল-মসলা, ভাপা ও পাতলা ঝোলের খাবার বেছে নাও।\n\n• অতিরিক্ত ঝাল, বেশি তেল, টমেটো, টক ফল, চকোলেট, পুদিনা ও ক্যাফেইনযুক্ত চা-কফি কারও কারও রিফ্লাক্স বাড়ায়। তোমার উপসর্গ দেখে কমাও; সব খাবার সবার জন্য বাদ দেওয়ার দরকার নেই।\n\n• দুধ বা দইয়ের বিকল্প কম চর্বির ও সহ্য হয় এমনটি নাও। ডাল, সবজি বা অন্য কোনো খাবারে ব্যক্তিগত অস্বস্তি হলে মেনু এডিট করো।\n\n• রাতে বা শোয়ার সময় সমস্যা হলে খাবার শেষ করে অন্তত তিন ঘণ্টা পরে শোও। পর্যাপ্ত ও নিয়মিত খাবার খাও।\n\n• উপসর্গ নিয়মিত হলে চিকিৎসকের পরামর্শ নাও। এটি চিকিৎসার বিকল্প নয়।\n\nতথ্য: NIDDK — Eating, Diet, & Nutrition for GER & GERD.";
+   new AlertDialog.Builder(this).setTitle("অ্যাসিডিটি ও খাবার").setMessage(tip).setPositiveButton("ঠিক আছে",null).show();
   }
   private void tips(){
    String tip="১. একই পেঁয়াজ-আদা-রসুনের মূল রান্না কম তেল দিয়ে শুরু করো।\n\n২. তোমার অংশ ঝাল ও অতিরিক্ত মসলা দেওয়ার আগেই আলাদা করো।\n\n৩. Husband-এর অংশে পরে মরিচ, মসলার কষা বা ঝাল ভর্তা যোগ করো।\n\n৪. মাছ, ডাল, সবজি ও ভাতের বেস একসঙ্গে রান্না করে সময় বাঁচাও।\n\n৫. যেদিন খাবার আলাদা দরকার, ছোট Portion Batch Cook করো।\n\n৬. নিজের জন্য ভাজা খাবারের বদলে ঝোল, ভাপা বা স্টু বেছে নাও।\n\n৭. খুব কষ্ট হলে সহজ বিকল্প রাখো: ডাল, ডিম, সবজি, ভাত/রুটি।\n\nনোট: খাবারে ব্যক্তিগত Allergy বা চিকিৎসকের নির্দেশ থাকলে সেই নির্দেশ আগে মানবে।";

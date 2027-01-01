@@ -21,6 +21,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
+      - name: Validate calendar and reminder scheduling
+        run: |
+          mkdir -p /tmp/kitchen-qa
+          javac -d /tmp/kitchen-qa kitchen/src/main/java/com/sharmin/ajkiranna/MenuDates.java kitchen/qa/MenuDatesTest.java
+          java -cp /tmp/kitchen-qa com.sharmin.ajkiranna.MenuDatesTest
+          python3 -c "from pathlib import Path; lines=Path('kitchen/src/main/assets/menus.txt').read_text().splitlines(); assert len(lines)==28 and all(len(v.split('|'))==6 for v in lines); assert len(Path('kitchen/src/main/assets/groceries.txt').read_text().splitlines())==4; print('PASS: 28 daily menus, 168 meal options, 4 grocery lists')"
       - name: Build kitchen app
         run: gradle --no-daemon :kitchen:assembleDebug
       - uses: actions/upload-artifact@v4
