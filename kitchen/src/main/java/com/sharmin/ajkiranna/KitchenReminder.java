@@ -7,6 +7,7 @@ import android.content.pm.PackageManager;
 import android.media.AudioAttributes;
 import android.media.RingtoneManager;
 import android.os.Build;
+import android.net.Uri;
 import java.io.*;
 import java.time.*;
 
@@ -14,6 +15,10 @@ final class KitchenReminder {
     static final String ACTION="com.sharmin.ajkiranna.DAILY_MENU_REMINDER";
     static final String CHANNEL="daily_cooking_menu_v2";
     static final String DATE_EXTRA="menu_date";
+    static final String SLOT_EXTRA="menu_slot";
+    static final String NOTIFICATION_ID_EXTRA="menu_notification_id";
+    static final String OPEN_ACTION="com.sharmin.ajkiranna.OPEN_MENU_DETAIL";
+    static final String APP_NAME="আজ কি রান্না করবো?";
     static final String PREFS="kitchen_plan_v1";
     static final String[] LABELS={"সকাল • নাস্তা ও দুপুর","সন্ধ্যা • রাতের রান্না","রাত • আগামীকালের পরিকল্পনা"};
     static final int[] HOURS={10,18,22};
@@ -76,6 +81,15 @@ final class KitchenReminder {
         for(int j=0;j<6;j++)result[j]=prefs(c).getString("menu_"+row+"_"+j,j<values.length?values[j]:"অ্যাপে মেনু দেখো");
         return result;
     }
+    static String title(int slot){
+        return slot==0?"নাস্তা ও দুপুরের মেনু":slot==1?"রাতের রান্না":"আগামীকালের রান্নার পরিকল্পনা";
+    }
+    static Intent detailIntent(Context c,int slot,LocalDate date,int notificationId){
+        return new Intent(c,ReminderDetailActivity.class).setAction(OPEN_ACTION)
+            .setData(Uri.parse("kitchen://menu/"+slot+"/"+date+"/"+notificationId))
+            .putExtra(DATE_EXTRA,date.toString()).putExtra(SLOT_EXTRA,slot)
+            .putExtra(NOTIFICATION_ID_EXTRA,notificationId);
+    }
     private static String pair(String title,String[] m,int i){
         return title+"\nMe: "+m[i]+"\nHusband: "+m[i+1];
     }
@@ -84,21 +98,26 @@ final class KitchenReminder {
         if(!notifications(c))return;
         LocalDate date=slot==2?alarmDate.plusDays(1):alarmDate;
         String[] m=meals(c,date);
-        String title=slot==0?"আজকের নাস্তা ও দুপুরের মেনু":slot==1?"আজ রাতের রান্না":"আগামীকালের রান্নার পরিকল্পনা";
+        String title=title(slot);
         String detail=slot==0?pair("নাস্তা",m,0)+"\n\n"+pair("দুপুর",m,2):
             slot==1?pair("রাত",m,4):pair("নাস্তা",m,0)+"\n\n"+pair("দুপুর",m,2)+"\n\n"+pair("রাত",m,4)+"\n\nঅ্যাপে সাপ্তাহিক বাজারের তালিকা দেখো।";
         if(test)title="টেস্ট • "+title;
         int ident=test?6999:6100+slot;
-        Intent open=new Intent(c,KitchenActivity.class).putExtra(DATE_EXTRA,date.toString())
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        PendingIntent content=PendingIntent.getActivity(c,ident,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+        Intent open=detailIntent(c,slot,date,ident);
+        PendingIntent content=TaskStackBuilder.create(c)
+            .addNextIntent(new Intent(c,KitchenActivity.class).putExtra(DATE_EXTRA,date.toString()))
+            .addNextIntent(open)
+            .getPendingIntent(ident,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+        if(!test)prefs(c).edit().putString("last_reminder_date",date.toString()).putInt("last_reminder_slot",slot).apply();
         Notification publicVersion=new Notification.Builder(c,CHANNEL).setSmallIcon(R.drawable.ic_kitchen_notification)
-            .setContentTitle("আজ কী রান্না?").setContentText("রান্নার মেনু দেখতে ট্যাপ করো।").build();
+            .setContentTitle(APP_NAME).setContentText("রান্নার মেনু দেখতে ট্যাপ করো।").build();
         Notification n=new Notification.Builder(c,CHANNEL)
             .setSmallIcon(R.drawable.ic_kitchen_notification).setColor(0xFFE77A4F)
             .setContentTitle(title).setContentText(slot==1?m[4]:"দুজনের মেনু দেখতে ট্যাপ করো")
             .setStyle(new Notification.BigTextStyle().bigText(detail))
-            .setContentIntent(content).setAutoCancel(true).setCategory(Notification.CATEGORY_REMINDER)
+            .setContentIntent(content)
+            .addAction(new Notification.Action.Builder(R.drawable.ic_kitchen_notification,"মেনু দেখো",content).build())
+            .setAutoCancel(false).setCategory(Notification.CATEGORY_REMINDER)
             .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(publicVersion).build();
         try{c.getSystemService(NotificationManager.class).notify(ident,n);}catch(SecurityException ignored){}
     }

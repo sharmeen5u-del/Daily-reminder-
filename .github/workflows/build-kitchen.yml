@@ -28,9 +28,20 @@ jobs:
           java -cp /tmp/kitchen-qa com.sharmin.ajkiranna.MenuDatesTest
           python3 -c "from pathlib import Path; lines=Path('kitchen/src/main/assets/menus.txt').read_text().splitlines(); assert len(lines)==28 and all(len(v.split('|'))==6 for v in lines); assert len(Path('kitchen/src/main/assets/groceries.txt').read_text().splitlines())==4; print('PASS: 28 daily menus, 168 meal options, 4 grocery lists')"
       - name: Build kitchen app
-        run: gradle --no-daemon :kitchen:assembleDebug
+        run: gradle --no-daemon :kitchen:assembleRelease
       - uses: actions/upload-artifact@v4
         with:
-          name: AjKiRanna-APK
-          path: kitchen/build/outputs/apk/debug/kitchen-debug.apk
+          name: AjKiRanna-Unsigned-APK
+          path: kitchen/build/outputs/apk/release/kitchen-release-unsigned.apk
+          if-no-files-found: error
+      - name: Collect Android signing tool
+        run: |
+          mkdir -p /tmp/kitchen-signing
+          tool=$(find "$ANDROID_HOME/build-tools" -name apksigner.jar | sort -V | tail -n1)
+          test -n "$tool"
+          cp "$tool" /tmp/kitchen-signing/apksigner.jar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AjKiRanna-SigningTool
+          path: /tmp/kitchen-signing/apksigner.jar
           if-no-files-found: error

@@ -78,7 +78,7 @@ public class KitchenActivity extends Activity {
       time.setOnClickListener(v->new TimePickerDialog(this,(picker,h,m)->{hours[idx]=h;minutes[idx]=m;time.setText(timeText(h,m));},hours[idx],minutes[idx],false).show());
       spacer(body,10);
     }
-    full(body,txt("ফোনের স্বাভাবিক notification sound ও vibration ব্যবহার হবে। ট্যাপ করলে সংশ্লিষ্ট দিনের মেনু খুলবে।",13,secondary,false));spacer(body,8);
+    full(body,txt("ফোনের স্বাভাবিক notification sound ও vibration ব্যবহার হবে। ট্যাপ করলে সেই বেলার বিস্তারিত মেনু খুলবে।",13,secondary,false));spacer(body,8);
     if(!KitchenReminder.notifications(this)){
       Button permit=button("Notification চালু করো",0xFFFFE5CE,ink);full(body,permit);permit.setOnClickListener(v->notificationSettings());spacer(body,8);
     }
@@ -109,7 +109,7 @@ public class KitchenActivity extends Activity {
    screen=new ScrollView(this);screen.setFillViewport(true);
    root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(cream);pad(root,16,20);screen.addView(root);setContentView(screen);
    LinearLayout hero=new LinearLayout(this);hero.setOrientation(LinearLayout.VERTICAL);pad(hero,20,20);hero.setBackground(grad(0xFFF18F65,0xFFE65B7D,26));full(root,hero);
-   TextView brand=txt("🍳  আজ কী রান্না?",28,0xFFFFFFFF,true);full(hero,brand);spacer(hero,6);
+   TextView brand=txt("🍳  আজ কি রান্না করবো?",28,0xFFFFFFFF,true);full(hero,brand);spacer(hero,6);
    full(hero,txt("একটা প্ল্যান, দুজনের পছন্দ",15,0xFFFFF3EA,false));spacer(hero,8);
    TextView small=txt("তোমার জন্য Light  •  Husband-এর জন্য Regular",13,0xFFFFFFFF,true);full(hero,small);
    spacer(root,14);
@@ -118,6 +118,15 @@ public class KitchenActivity extends Activity {
    TextView reminderTitle=txt("🔔 দৈনিক রিমাইন্ডার",16,green,true);reminderRow.addView(reminderTitle,new LinearLayout.LayoutParams(0,-2,1));
    Button configure=button("Edit",0xFFFFFFFF,green);reminderRow.addView(configure,new LinearLayout.LayoutParams(dp(68),-2));configure.setOnClickListener(v->reminders());
    reminderStatus=txt("",13,secondary,false);full(reminderCard,reminderStatus);updateReminderStatus();
+   spacer(reminderCard,8);
+   Button recent=button("🕘  সর্বশেষ রিমাইন্ডারের মেনু",0xFFFFFFFF,green);full(reminderCard,recent);
+   recent.setOnClickListener(v->{
+      String saved=prefs.getString("last_reminder_date",null);int slot=prefs.getInt("last_reminder_slot",0);
+      LocalDate target=LocalDate.now();
+      try{if(saved!=null)target=LocalDate.parse(saved);}catch(Exception ignored){}
+      if(slot<0||slot>2)slot=0;
+      startActivity(KitchenReminder.detailIntent(this,slot,target,-1));
+   });
    spacer(root,17);
    LinearLayout weekRow=new LinearLayout(this);weekRow.setGravity(Gravity.CENTER_VERTICAL);full(root,weekRow);
    TextView title=txt("৪ সপ্তাহের মেনু",20,ink,true);weekRow.addView(title,new LinearLayout.LayoutParams(0,-2,1));
