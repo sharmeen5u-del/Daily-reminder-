@@ -27,12 +27,12 @@ public class SmartPlanActivity extends Activity {
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);
         root=col(cream,0,16);scroll.addView(root);setContentView(scroll);
         LinearLayout hero=col(0xFFDFF2EA,22,18);add(root,hero);
-        add(hero,text("✨ Smart Plan",27,green,true));space(hero,6);
+        add(hero,text("✨ নতুন মেনু তৈরি",27,green,true));space(hero,6);
         add(hero,text("নিজের পছন্দ থেকে ৪ সপ্তাহের মেনু",18,ink,true));space(hero,5);
-        add(hero,text("অফলাইন • ১ বা ২টি খাবারের গ্রুপ • Personal Plan অক্ষত থাকবে",13,muted,false));
+        add(hero,text("অফলাইন • ১ বা ২টি খাবারের গ্রুপ",13,muted,false));
         space(root,14);
         second=new Switch(this);second.setText("আরেকজন/আলাদা খাবারের গ্রুপ যোগ করো");second.setTextSize(15);second.setTextColor(ink);
-        second.setChecked(prefs.getInt("smart_group_count",2)==2);padding(second,6,8);add(root,second);space(root,10);
+        second.setChecked(prefs.getInt("personal_group_count",2)==2);padding(second,6,8);add(root,second);space(root,10);
         forms[0]=group(0);forms[1]=group(1);
         forms[1].box.setVisibility(second.isChecked()?View.VISIBLE:View.GONE);
         second.setOnCheckedChangeListener((v,on)->forms[1].box.setVisibility(on?View.VISIBLE:View.GONE));
@@ -48,17 +48,17 @@ public class SmartPlanActivity extends Activity {
         GroupForm f=new GroupForm();f.box=col(i==0?0xFFFFFFFF:0xFFFFF0E4,20,15);add(root,f.box);space(root,12);
         add(f.box,text(i==0?"🥗  প্রথম খাবারের গ্রুপ":"🍛  দ্বিতীয় খাবারের গ্রুপ",19,ink,true));space(f.box,7);
         add(f.box,text("নাম / লেবেল",13,muted,true));
-        f.name=new EditText(this);f.name.setSingleLine(true);f.name.setTextSize(16);f.name.setFilters(new InputFilter[]{new InputFilter.LengthFilter(40)});f.name.setText(prefs.getString("smart_label_"+i,i==0?"Me":"Husband"));add(f.box,f.name);
-        f.diet=selector(f.box,"খাবারের ধরন",RulePlanner.DIETS,prefs.getInt("smart_diet_"+i,0));
-        f.style=selector(f.box,"ঝাল ও তেল",RulePlanner.STYLES,prefs.getInt("smart_style_"+i,i==0?0:1));
-        f.staple=selector(f.box,"দুপুর ও রাতের প্রধান খাবার",RulePlanner.STAPLES,prefs.getInt("smart_staple_"+i,0));
-        f.budget=selector(f.box,"খাবারের বাজেট (আনুমানিক)",RulePlanner.BUDGETS,Math.max(0,prefs.getInt("smart_budget_"+i,2)-1));
-        int t=prefs.getInt("smart_time_"+i,40);f.time=selector(f.box,"রান্নার সময় (আনুমানিক)",RulePlanner.TIMES,t<=20?0:t<=40?1:2);
+        f.name=new EditText(this);f.name.setSingleLine(true);f.name.setTextSize(16);f.name.setFilters(new InputFilter[]{new InputFilter.LengthFilter(40)});f.name.setText(prefs.getString("personal_label_"+i,i==0?"Me":"Husband"));add(f.box,f.name);
+        f.diet=selector(f.box,"খাবারের ধরন",RulePlanner.DIETS,prefs.getInt("personal_diet_"+i,0));
+        f.style=selector(f.box,"ঝাল ও তেল",RulePlanner.STYLES,prefs.getInt("personal_style_"+i,i==0?0:1));
+        f.staple=selector(f.box,"দুপুর ও রাতের প্রধান খাবার",RulePlanner.STAPLES,prefs.getInt("personal_staple_"+i,0));
+        f.budget=selector(f.box,"খাবারের বাজেট (আনুমানিক)",RulePlanner.BUDGETS,Math.max(0,prefs.getInt("personal_budget_"+i,2)-1));
+        int t=prefs.getInt("personal_time_"+i,40);f.time=selector(f.box,"রান্নার সময় (আনুমানিক)",RulePlanner.TIMES,t<=20?0:t<=40?1:2);
         space(f.box,8);add(f.box,text("যে উপকরণগুলো বাদ দিতে চাও",13,muted,true));
-        f.mask=prefs.getInt("smart_exclude_"+i,0);
+        f.mask=prefs.getInt("personal_exclude_"+i,0);
         f.exclusion=button(exclusionText(f.mask),0xFFF0F2F5,ink);add(f.box,f.exclusion);f.exclusion.setOnClickListener(v->chooseExclusions(f));
         space(f.box,8);add(f.box,text("অন্য উপকরণ (ঐচ্ছিক, কমা দিয়ে লিখো)",13,muted,true));
-        f.custom=new EditText(this);f.custom.setTextSize(15);f.custom.setMinLines(1);f.custom.setMaxLines(3);f.custom.setHint("যেমন: বেগুন, খাসির মাংস");f.custom.setText(prefs.getString("smart_custom_"+i,""));add(f.box,f.custom);
+        f.custom=new EditText(this);f.custom.setTextSize(15);f.custom.setMinLines(1);f.custom.setMaxLines(3);f.custom.setHint("যেমন: বেগুন, খাসির মাংস");f.custom.setText(prefs.getString("personal_custom_"+i,""));add(f.box,f.custom);
         return f;
     }
     private Spinner selector(LinearLayout parent,String caption,String[] values,int index){
@@ -102,7 +102,7 @@ public class SmartPlanActivity extends Activity {
         LinearLayout body=col(cream,0,14);ScrollView scroll=new ScrollView(this);scroll.addView(body);
         add(body,text("২৮ দিন • ৩ বেলা • "+result.preferences.length+" গ্রুপ",19,green,true));space(body,6);
         add(body,text(count+"টি মূল খাবার থেকে তোমার নির্বাচনের সঙ্গে মিলিয়ে মেনু তৈরি হয়েছে। কোনো নিষেধ শিথিল করা হয়নি। সীমিত অপশনে কিছু খাবার পুনরাবৃত্তি হতে পারে।",13,muted,false));
-        if(PlanStore.hasSmart(this)){space(body,7);add(body,text("Save করলে আগের Smart Plan-এর এডিটগুলো বদলাবে। Personal Plan ও বর্তমান Follow সেটিংস অপরিবর্তিত থাকবে।",13,orange,true));}
+        space(body,7);add(body,text("নতুন মেনু সেভ করলে বর্তমান ৪ সপ্তাহের মেনু, এডিট ও বাজারের তালিকা বদলে যাবে। রিমাইন্ডারের সময় ও On/Off অপরিবর্তিত থাকবে।",14,orange,true));
         space(body,10);
         String[] names={"সকালের নাস্তা","দুপুরের খাবার","রাতের খাবার"};
         for(int meal=0;meal<3;meal++){
@@ -110,9 +110,9 @@ public class SmartPlanActivity extends Activity {
             for(int i=0;i<result.preferences.length;i++){add(card,text(result.preferences[i].label+": "+result.menus[0][meal*2+i],15,ink,false));space(card,3);}
             space(body,8);
         }
-        add(body,text("মেনু Save করলে শুধু Preview খুলবে। Follow না করলে এই প্ল্যান থেকে অটোমেটিক রিমাইন্ডার আসবে না। বাজারের তালিকাও তৈরি হয়েছে।",13,muted,false));
+        add(body,text("নিচের বাটন দিয়ে বর্তমান মেনু বদলাতে পারো। Cancel করলে আগের মেনু ঠিক থাকবে।",13,muted,false));
         new AlertDialog.Builder(this).setTitle("প্রথম দিনের নমুনা").setView(scroll).setNegativeButton("Cancel",null)
-            .setPositiveButton("Save & Preview",(d,w)->{
+            .setPositiveButton("মেনু বদলাও",(d,w)->{
                 if(PlanStore.save(this,result)){setResult(RESULT_OK);finish();}
                 else new AlertDialog.Builder(this).setTitle("Save হয়নি").setMessage("আবার চেষ্টা করো।").setPositiveButton("ঠিক আছে",null).show();
             }).show();

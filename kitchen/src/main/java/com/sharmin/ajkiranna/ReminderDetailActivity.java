@@ -15,7 +15,6 @@ public class ReminderDetailActivity extends Activity {
     private final int ink=0xFF283247,muted=0xFF637087,cream=0xFFFFF7F1,green=0xFF328E77,orange=0xFFE77A4F;
     private LocalDate date;
     private int slot,id;
-    private boolean smart;
     private final String[] mealNames={"সকালের নাস্তা","দুপুরের খাবার","রাতের খাবার"};
     private final String[] icons={"☀️","🍲","🌙"};
     @Override protected void onCreate(Bundle state){
@@ -47,24 +46,25 @@ public class ReminderDetailActivity extends Activity {
         b.setMinHeight(dp(50));b.setBackground(bg(color,15));padding(b,12,10);return b;
     }
     private void render(Intent intent){
-        date=LocalDate.now();slot=0;id=-1;smart=PlanStore.activeSmart(this);
+        date=LocalDate.now();slot=0;id=-1;
         if(intent!=null){
             try{String value=intent.getStringExtra(KitchenReminder.DATE_EXTRA);if(value!=null)date=LocalDate.parse(value);}catch(Exception ignored){}
-            slot=intent.getIntExtra(KitchenReminder.SLOT_EXTRA,0);id=intent.getIntExtra(KitchenReminder.NOTIFICATION_ID_EXTRA,-1);smart=intent.getBooleanExtra(KitchenReminder.PLAN_EXTRA,smart);
+            slot=intent.getIntExtra(KitchenReminder.SLOT_EXTRA,0);id=intent.getIntExtra(KitchenReminder.NOTIFICATION_ID_EXTRA,-1);
         }
         if(slot<0||slot>2)slot=0;
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);
         LinearLayout content=col(cream,0,16);scroll.addView(content);
         LinearLayout header=col(0xFFFFE4CF,22,19);add(content,header);
         add(header,text("🍳  "+KitchenReminder.APP_NAME,23,ink,true));space(header,9);
-        add(header,text(PlanStore.planName(smart),14,green,true));space(header,4);
+        add(header,text(PlanStore.PLAN_NAME,14,green,true));space(header,4);
         add(header,text(KitchenReminder.title(slot),21,ink,true));space(header,4);
         add(header,text(date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy",new Locale("bn","BD"))),14,muted,false));
         space(content,16);
-        String[] menus=intent==null?null:intent.getStringArrayExtra(KitchenReminder.MENUS_EXTRA);
-        String[] names=intent==null?null:intent.getStringArrayExtra(KitchenReminder.LABELS_EXTRA);
-        if(menus==null||menus.length!=6)menus=KitchenReminder.meals(this,date,smart);
-        if(names==null||names.length<1||names.length>2)names=KitchenReminder.labels(this,smart);
+        boolean stale=intent!=null&&intent.hasExtra("plan_smart");
+        String[] menus=intent==null||stale?null:intent.getStringArrayExtra(KitchenReminder.MENUS_EXTRA);
+        String[] names=intent==null||stale?null:intent.getStringArrayExtra(KitchenReminder.LABELS_EXTRA);
+        if(menus==null||menus.length!=6)menus=KitchenReminder.meals(this,date);
+        if(names==null||names.length<1||names.length>2)names=KitchenReminder.labels(this);
         int[] selected=slot==0?new int[]{0,1}:slot==1?new int[]{2}:new int[]{0,1,2};
         for(int meal:selected){
             LinearLayout card=col(0xFFFFFFFF,20,15);add(content,card);
@@ -78,7 +78,7 @@ public class ReminderDetailActivity extends Activity {
         }
         Button open=button("📅  পুরো দিনের মেনু",green,0xFFFFFFFF);add(content,open);
         open.setOnClickListener(v->{
-            Intent main=new Intent(this,KitchenActivity.class).putExtra(KitchenReminder.DATE_EXTRA,date.toString()).putExtra(KitchenReminder.PLAN_EXTRA,smart)
+            Intent main=new Intent(this,KitchenActivity.class).putExtra(KitchenReminder.DATE_EXTRA,date.toString())
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
             startActivity(main);finish();
         });
