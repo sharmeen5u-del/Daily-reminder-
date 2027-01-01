@@ -77,7 +77,10 @@ public class ReminderDetailActivity extends Activity {
             }
             space(content,13);
         }
-        Button open=button("📅  পুরো দিনের মেনু",green,0xFFFFFFFF);add(content,open);
+        Button open=button("পুরো দিনের মেনু",green,0xFFFFFFFF);
+        open.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_calendar_plain,0,0,0);
+        open.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
+        open.setCompoundDrawablePadding(dp(6));add(content,open);
         open.setOnClickListener(v->{
             Intent main=new Intent(this,KitchenActivity.class).putExtra(KitchenReminder.DATE_EXTRA,date.toString())
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);

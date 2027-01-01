@@ -154,7 +154,9 @@ public class KitchenActivity extends Activity {
    hsv.post(()->hsv.smoothScrollTo(Math.max(0,day*dp(81)-dp(81)),0));
    spacer(root,16);
    LinearLayout context=new LinearLayout(this);context.setOrientation(LinearLayout.VERTICAL);context.setBackground(bg(0xFFECE8FB,20));pad(context,16,12);full(root,context);
-   full(context,txt("📅  Week "+(week+1)+"  •  "+dayNames[day]+"বার",17,0xFF6555A0,true));
+   TextView weekLabel=txt("Week "+(week+1)+"  •  "+dayNames[day]+"বার",17,0xFF6555A0,true);
+   weekLabel.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_calendar_plain,0,0,0);
+   weekLabel.setCompoundDrawablePadding(dp(8));full(context,weekLabel);
    full(context,txt("একই খাবারের মূল রান্না থেকে ভাগ করে মসলা আলাদা করা যায়।",13,secondary,false));
    if(PlanStore.linkedLunch(this,0)||PlanStore.linkedLunch(this,1)){
        spacer(context,4);full(context,txt("রাতে পরের দিনের দুপুরের জন্যও রান্না রাখো।",13,secondary,true));
