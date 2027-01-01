@@ -28,8 +28,10 @@ public class KitchenActivity extends Activity {
   private ScrollView screen;
   private TextView reminderStatus;
   private boolean lastExact;
+  private boolean smartMode;
+  private static final int SMART_REQUEST=52;
   private final int NOTIFICATION_REQUEST=41;
-  private void chooseDate(LocalDate date){day=MenuDates.day(date);week=MenuDates.week(date);}
+  private void chooseDate(LocalDate date){int row=PlanStore.rowForDate(this,date,smartMode);day=row%7;week=row/7;}
   private void selectIntentDate(Intent intent){
     LocalDate d=LocalDate.now();
     if(intent!=null && intent.hasExtra(KitchenReminder.DATE_EXTRA)){
@@ -102,7 +104,20 @@ public class KitchenActivity extends Activity {
   private void full(LinearLayout parent,View v){parent.addView(v,new LinearLayout.LayoutParams(-1,-2));}
   private void pad(View v,int h,int vspace){v.setPadding(dp(h),dp(vspace),dp(h),dp(vspace));}
   private String read(String asset){StringBuilder b=new StringBuilder();try(BufferedReader r=new BufferedReader(new InputStreamReader(getAssets().open(asset),"UTF-8"))){String line;while((line=r.readLine())!=null){b.append(line).append("\n");}}catch(Exception e){}return b.toString();}
-  private void loadMenu(){String[] lines=read("menus.txt").split("\n");for(int i=0;i<28;i++){String[] v=i<lines.length?lines[i].split("\\|",-1):new String[0];for(int j=0;j<6;j++){String original=j<v.length?v[j]:"রান্নার পরিকল্পনা Edit করো";plan[i][j]=prefs.getString("menu_"+i+"_"+j,original);}}String[] g=read("groceries.txt").split("\n");for(int i=0;i<4;i++)groceries[i]=prefs.getString("grocery_"+i,i<g.length?g[i]:"চাল, ডাল, ডিম, মাছ, মুরগি, সবজি, ফল");}
+  private void loadMenu(){
+    smartMode=PlanStore.activeSmart(this);
+    for(int i=0;i<28;i++)plan[i]=PlanStore.meals(this,i,smartMode);
+    for(int i=0;i<4;i++)groceries[i]=PlanStore.grocery(this,i,smartMode);
+  }
+  private void switchPlan(boolean smart){
+    if(smart&&!PlanStore.hasSmart(this)){openSmart();return;}
+    if(PlanStore.setActive(this,smart)){loadMenu();chooseDate(LocalDate.now());build();}
+  }
+  private void openSmart(){startActivityForResult(new Intent(this,SmartPlanActivity.class),SMART_REQUEST);}
+  @Override protected void onActivityResult(int request,int result,Intent data){
+    super.onActivityResult(request,result,data);
+    if(request==SMART_REQUEST&&result==RESULT_OK){loadMenu();chooseDate(LocalDate.now());build();}
+  }
   private Button button(String name,int color,int textColor){Button b=new Button(this);b.setAllCaps(false);b.setText(name);b.setTextSize(14);b.setMinHeight(dp(50));b.setPadding(dp(10),dp(9),dp(10),dp(9));b.setTextColor(textColor);b.setBackground(bg(color,16));return b;}
 
   private void build(){
@@ -110,8 +125,20 @@ public class KitchenActivity extends Activity {
    root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(cream);pad(root,16,20);screen.addView(root);setContentView(screen);
    LinearLayout hero=new LinearLayout(this);hero.setOrientation(LinearLayout.VERTICAL);pad(hero,20,20);hero.setBackground(grad(0xFFF18F65,0xFFE65B7D,26));full(root,hero);
    TextView brand=txt("🍳  আজ কি রান্না করবো?",28,0xFFFFFFFF,true);full(hero,brand);spacer(hero,6);
-   full(hero,txt("একটা প্ল্যান, দুজনের পছন্দ",15,0xFFFFF3EA,false));spacer(hero,8);
-   TextView small=txt("তোমার জন্য Light  •  Husband-এর জন্য Regular",13,0xFFFFFFFF,true);full(hero,small);
+   full(hero,txt(smartMode?"তোমার পছন্দে তৈরি Smart Plan":"একটা প্ল্যান, দুজনের পছন্দ",15,0xFFFFF3EA,false));spacer(hero,8);
+   TextView small=txt(smartMode?"অফলাইন মেনু • "+PlanStore.groups(this,true)+" খাবারের গ্রুপ":"তোমার জন্য Light  •  Husband-এর জন্য Regular",13,0xFFFFFFFF,true);full(hero,small);
+   spacer(root,14);
+   LinearLayout planPanel=new LinearLayout(this);planPanel.setOrientation(LinearLayout.VERTICAL);planPanel.setBackground(bg(0xFFFFFFFF,20));pad(planPanel,14,12);full(root,planPanel);
+   full(planPanel,txt("🍽️  রান্নার প্ল্যান",16,ink,true));spacer(planPanel,8);
+   LinearLayout planRow=new LinearLayout(this);full(planPanel,planRow);
+   Button personal=button("My Personal Plan",!smartMode?green:0xFFF0F3F1,!smartMode?0xFFFFFFFF:ink);
+   Button smart=button("Smart Plan",smartMode?green:0xFFF0F3F1,smartMode?0xFFFFFFFF:ink);
+   LinearLayout.LayoutParams left=new LinearLayout.LayoutParams(0,-2,1);left.rightMargin=dp(7);planRow.addView(personal,left);planRow.addView(smart,new LinearLayout.LayoutParams(0,-2,1));
+   personal.setOnClickListener(v->switchPlan(false));smart.setOnClickListener(v->switchPlan(true));spacer(planPanel,8);
+   full(planPanel,txt(smartMode?"Active: Smart Plan • রিমাইন্ডারে এই মেনু আসবে":"Active: My Personal Plan • পুরোনো মেনু ও এডিট অক্ষত",13,secondary,false));
+   spacer(planPanel,8);
+   Button create=button(PlanStore.hasSmart(this)?"⚙️  Smart Plan নতুন করে তৈরি করো":"✨  নিজের পছন্দে Smart Plan তৈরি করো",0xFFECE8FB,0xFF6555A0);
+   full(planPanel,create);create.setOnClickListener(v->openSmart());
    spacer(root,14);
    LinearLayout reminderCard=new LinearLayout(this);reminderCard.setOrientation(LinearLayout.VERTICAL);reminderCard.setBackground(bg(0xFFE8F3EF,20));pad(reminderCard,14,12);full(root,reminderCard);
    LinearLayout reminderRow=new LinearLayout(this);reminderRow.setGravity(Gravity.CENTER_VERTICAL);full(reminderCard,reminderRow);
@@ -121,11 +148,9 @@ public class KitchenActivity extends Activity {
    spacer(reminderCard,8);
    Button recent=button("🕘  সর্বশেষ রিমাইন্ডারের মেনু",0xFFFFFFFF,green);full(reminderCard,recent);
    recent.setOnClickListener(v->{
-      String saved=prefs.getString("last_reminder_date",null);int slot=prefs.getInt("last_reminder_slot",0);
-      LocalDate target=LocalDate.now();
-      try{if(saved!=null)target=LocalDate.parse(saved);}catch(Exception ignored){}
-      if(slot<0||slot>2)slot=0;
-      startActivity(KitchenReminder.detailIntent(this,slot,target,-1));
+      Intent last=KitchenReminder.lastDetailIntent(this);
+      if(last!=null)startActivity(last);
+      else Toast.makeText(this,"এখনো কোনো দৈনিক রিমাইন্ডার আসেনি।",Toast.LENGTH_SHORT).show();
    });
    spacer(root,17);
    LinearLayout weekRow=new LinearLayout(this);weekRow.setGravity(Gravity.CENTER_VERTICAL);full(root,weekRow);
@@ -162,10 +187,10 @@ public class KitchenActivity extends Activity {
    TextView icon=txt(emojis[meal],27,accents[meal],false);icon.setGravity(Gravity.CENTER);icon.setBackground(bg(bgColors[meal],14));pad(icon,11,9);heading.addView(icon);
    TextView h=txt("  "+labels[meal],19,ink,true);heading.addView(h,new LinearLayout.LayoutParams(0,-2,1));
    spacer(card,12);
-   for(int person=0;person<2;person++){final int fMeal=meal,fPerson=person;int ix=meal*2+person;
+   for(int person=0;person<PlanStore.groups(this,smartMode);person++){final int fMeal=meal,fPerson=person;int ix=meal*2+person;
     LinearLayout sub=new LinearLayout(this);sub.setOrientation(LinearLayout.VERTICAL);pad(sub,13,12);sub.setBackground(bg(person==0?0xFFF0F9F4:0xFFFFF4EC,16));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(9);card.addView(sub,lp);
     LinearLayout labelRow=new LinearLayout(this);labelRow.setGravity(Gravity.CENTER_VERTICAL);full(sub,labelRow);
-    TextView badge=txt(person==0?"🥗  MY LIGHT PLATE":"🌶️  HUSBAND'S PLATE",12,person==0?green:orange,true);labelRow.addView(badge,new LinearLayout.LayoutParams(0,-2,1));
+    TextView badge=txt(smartMode?(person==0?"🥗  ":"🍛  ")+PlanStore.label(this,true,person):person==0?"🥗  MY LIGHT PLATE":"🌶️  HUSBAND'S PLATE",12,person==0?green:orange,true);labelRow.addView(badge,new LinearLayout.LayoutParams(0,-2,1));
     TextView edit=txt("✎ Edit",13,secondary,true);pad(edit,6,6);labelRow.addView(edit);edit.setOnClickListener(v->editMeal(row,fMeal,fPerson));
     spacer(sub,3);
     TextView food=txt(plan[row][ix],16,ink,true);full(sub,food);food.setOnClickListener(v->editMeal(row,fMeal,fPerson));
@@ -173,19 +198,20 @@ public class KitchenActivity extends Activity {
   }
   private void editMeal(int row,int meal,int person){
    int index=meal*2+person;EditText e=new EditText(this);e.setText(plan[row][index]);e.setTextSize(17);e.setMinLines(2);e.setGravity(Gravity.TOP);e.setSelectAllOnFocus(true);
-   LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);pad(body,18,8);full(body,txt(columns[person],15,secondary,true));full(body,e);
+   LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);pad(body,18,8);full(body,txt(smartMode?PlanStore.label(this,true,person):columns[person],15,secondary,true));full(body,e);
    new AlertDialog.Builder(this).setTitle(labels[meal]+" • "+dayNames[day]).setView(body)
     .setNegativeButton("Cancel",null)
-    .setNeutralButton("Reset",(d,w)->{prefs.edit().remove("menu_"+row+"_"+index).apply();loadMenu();build();})
-    .setPositiveButton("Save",(d,w)->{String v=e.getText().toString().trim();if(v.length()>0){prefs.edit().putString("menu_"+row+"_"+index,v).apply();plan[row][index]=v;build();}}).show();
+    .setNeutralButton("Reset",(d,w)->{prefs.edit().remove(PlanStore.menuKey(smartMode,row,index)).apply();loadMenu();build();})
+    .setPositiveButton("Save",(d,w)->{String v=e.getText().toString().trim();if(v.length()>0){prefs.edit().putString(PlanStore.menuKey(smartMode,row,index),v).apply();plan[row][index]=v;build();}}).show();
   }
   private void shopping(){
    LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);pad(box,18,12);
    full(box,txt("Week "+(week+1)+"  •  বাজারের তালিকা",18,ink,true));spacer(box,7);
+   if(smartMode){full(box,txt("মেনু থেকে তৈরি উপকরণের তালিকা। নিজের প্রয়োজন অনুযায়ী পরিমাণ ঠিক করো; মেনু হাতে বদলালে তালিকাও Edit করো।",13,secondary,false));spacer(box,7);}
    final EditText input=new EditText(this);input.setMinLines(6);input.setMaxLines(10);input.setVerticalScrollBarEnabled(true);input.setGravity(Gravity.TOP);input.setText(groceries[week].replace(", ","\n• ").replaceFirst("^","• "));full(box,input);
    new AlertDialog.Builder(this).setTitle("🛒  বাজারের তালিকা").setView(box).setNegativeButton("Close",null)
     .setNeutralButton("Share",(d,w)->{Intent send=new Intent(Intent.ACTION_SEND);send.setType("text/plain");send.putExtra(Intent.EXTRA_TEXT,"Week "+(week+1)+" shopping:\n"+input.getText());startActivity(Intent.createChooser(send,"Share market list"));})
-    .setPositiveButton("Save",(d,w)->{String result=input.getText().toString().replace("• ","").replace("\n",", ");prefs.edit().putString("grocery_"+week,result).apply();groceries[week]=result;}).show();
+    .setPositiveButton("Save",(d,w)->{String result=input.getText().toString().replace("• ","").replace("\n",", ");prefs.edit().putString(PlanStore.groceryKey(smartMode,week),result).apply();groceries[week]=result;}).show();
   }
   private void acidityTips(){
    String tip="• কম তেল-মসলা, ভাপা ও পাতলা ঝোলের খাবার বেছে নাও।\n\n• অতিরিক্ত ঝাল, বেশি তেল, টমেটো, টক ফল, চকোলেট, পুদিনা ও ক্যাফেইনযুক্ত চা-কফি কারও কারও রিফ্লাক্স বাড়ায়। তোমার উপসর্গ দেখে কমাও; সব খাবার সবার জন্য বাদ দেওয়ার দরকার নেই।\n\n• দুধ বা দইয়ের বিকল্প কম চর্বির ও সহ্য হয় এমনটি নাও। ডাল, সবজি বা অন্য কোনো খাবারে ব্যক্তিগত অস্বস্তি হলে মেনু এডিট করো।\n\n• রাতে বা শোয়ার সময় সমস্যা হলে খাবার শেষ করে অন্তত তিন ঘণ্টা পরে শোও। পর্যাপ্ত ও নিয়মিত খাবার খাও।\n\n• উপসর্গ নিয়মিত হলে চিকিৎসকের পরামর্শ নাও। এটি চিকিৎসার বিকল্প নয়।\n\nতথ্য: NIDDK — Eating, Diet, & Nutrition for GER & GERD.";

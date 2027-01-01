@@ -7,6 +7,7 @@
         <activity android:name=".KitchenActivity" android:exported="true" android:launchMode="singleTop">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
+        <activity android:name=".SmartPlanActivity" android:exported="false" android:parentActivityName=".KitchenActivity"/>
         <activity android:name=".ReminderDetailActivity" android:exported="false" android:parentActivityName=".KitchenActivity"/>
         <receiver android:name=".KitchenReminderReceiver" android:exported="false">
             <intent-filter>

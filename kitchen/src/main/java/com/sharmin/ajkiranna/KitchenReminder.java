@@ -74,13 +74,15 @@ final class KitchenReminder {
         }catch(IOException e){}
         return b.toString();
     }
-    static String[] meals(Context c,LocalDate date){
-        int row=MenuDates.row(date);String[] lines=asset(c,"menus.txt").split("\n");
-        String[] values=row<lines.length?lines[row].split("\\|",-1):new String[0];
-        String[] result=new String[6];
-        for(int j=0;j<6;j++)result[j]=prefs(c).getString("menu_"+row+"_"+j,j<values.length?values[j]:"অ্যাপে মেনু দেখো");
-        return result;
+    static String[] meals(Context c,LocalDate date){return PlanStore.meals(c,PlanStore.rowForDate(c,date,PlanStore.activeSmart(c)),PlanStore.activeSmart(c));}
+    static String[] labels(Context c){
+        boolean smart=PlanStore.activeSmart(c);
+        String[] names=new String[PlanStore.groups(c,smart)];
+        for(int i=0;i<names.length;i++)names[i]=PlanStore.label(c,smart,i);
+        return names;
     }
+    static final String MENUS_EXTRA="menu_snapshot";
+    static final String LABELS_EXTRA="menu_labels";
     static String title(int slot){
         return slot==0?"নাস্তা ও দুপুরের মেনু":slot==1?"রাতের রান্না":"আগামীকালের রান্নার পরিকল্পনা";
     }
@@ -88,32 +90,55 @@ final class KitchenReminder {
         return new Intent(c,ReminderDetailActivity.class).setAction(OPEN_ACTION)
             .setData(Uri.parse("kitchen://menu/"+slot+"/"+date+"/"+notificationId))
             .putExtra(DATE_EXTRA,date.toString()).putExtra(SLOT_EXTRA,slot)
-            .putExtra(NOTIFICATION_ID_EXTRA,notificationId);
+            .putExtra(NOTIFICATION_ID_EXTRA,notificationId)
+            .putExtra(MENUS_EXTRA,meals(c,date)).putExtra(LABELS_EXTRA,labels(c));
     }
-    private static String pair(String title,String[] m,int i){
-        return title+"\nMe: "+m[i]+"\nHusband: "+m[i+1];
+    static Intent lastDetailIntent(Context c){
+        SharedPreferences p=prefs(c);String saved=p.getString("last_reminder_date",null);
+        if(saved==null)return null;
+        try{
+          int slot=Math.max(0,Math.min(2,p.getInt("last_reminder_slot",0)));
+          Intent intent=detailIntent(c,slot,LocalDate.parse(saved),-1);
+          int n=p.getInt("last_reminder_groups",0);
+          if(n>=1&&n<=2){
+            String[] names=new String[n], menus=new String[6];
+            for(int i=0;i<n;i++)names[i]=p.getString("last_reminder_label_"+i,i==0?"Me":"Husband");
+            for(int i=0;i<6;i++)menus[i]=p.getString("last_reminder_menu_"+i,"");
+            intent.putExtra(MENUS_EXTRA,menus).putExtra(LABELS_EXTRA,names);
+          }
+          return intent;
+        }catch(Exception e){return null;}
+    }
+    private static String pair(String title,String[] m,String[] names,int i){
+        StringBuilder out=new StringBuilder(title);
+        for(int j=0;j<names.length;j++)out.append("\n").append(names[j]).append(": ").append(m[i+j]);
+        return out.toString();
     }
     static void notifyMenu(Context c,int slot,LocalDate alarmDate,boolean test){
         channel(c);
         if(!notifications(c))return;
         LocalDate date=slot==2?alarmDate.plusDays(1):alarmDate;
-        String[] m=meals(c,date);
+        String[] m=meals(c,date);String[] names=labels(c);
         String title=title(slot);
-        String detail=slot==0?pair("নাস্তা",m,0)+"\n\n"+pair("দুপুর",m,2):
-            slot==1?pair("রাত",m,4):pair("নাস্তা",m,0)+"\n\n"+pair("দুপুর",m,2)+"\n\n"+pair("রাত",m,4)+"\n\nঅ্যাপে সাপ্তাহিক বাজারের তালিকা দেখো।";
+        String detail=slot==0?pair("নাস্তা",m,names,0)+"\n\n"+pair("দুপুর",m,names,2):
+            slot==1?pair("রাত",m,names,4):pair("নাস্তা",m,names,0)+"\n\n"+pair("দুপুর",m,names,2)+"\n\n"+pair("রাত",m,names,4)+"\n\nঅ্যাপে সাপ্তাহিক বাজারের তালিকা দেখো।";
         if(test)title="টেস্ট • "+title;
         int ident=test?6999:6100+slot;
-        Intent open=detailIntent(c,slot,date,ident);
+        Intent open=detailIntent(c,slot,date,ident).putExtra(MENUS_EXTRA,m).putExtra(LABELS_EXTRA,names);
         PendingIntent content=TaskStackBuilder.create(c)
             .addNextIntent(new Intent(c,KitchenActivity.class).putExtra(DATE_EXTRA,date.toString()))
             .addNextIntent(open)
             .getPendingIntent(ident,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-        if(!test)prefs(c).edit().putString("last_reminder_date",date.toString()).putInt("last_reminder_slot",slot).apply();
+        if(!test){
+            SharedPreferences.Editor e=prefs(c).edit().putString("last_reminder_date",date.toString()).putInt("last_reminder_slot",slot).putInt("last_reminder_groups",names.length);
+            for(int j=0;j<names.length;j++)e.putString("last_reminder_label_"+j,names[j]);
+            for(int j=0;j<6;j++)e.putString("last_reminder_menu_"+j,m[j]);e.apply();
+        }
         Notification publicVersion=new Notification.Builder(c,CHANNEL).setSmallIcon(R.drawable.ic_kitchen_notification)
             .setContentTitle(APP_NAME).setContentText("রান্নার মেনু দেখতে ট্যাপ করো।").build();
         Notification n=new Notification.Builder(c,CHANNEL)
             .setSmallIcon(R.drawable.ic_kitchen_notification).setColor(0xFFE77A4F)
-            .setContentTitle(title).setContentText(slot==1?m[4]:"দুজনের মেনু দেখতে ট্যাপ করো")
+            .setContentTitle(title).setContentText(slot==1?m[4]:"মেনু দেখতে ট্যাপ করো")
             .setStyle(new Notification.BigTextStyle().bigText(detail))
             .setContentIntent(content)
             .addAction(new Notification.Action.Builder(R.drawable.ic_kitchen_notification,"মেনু দেখো",content).build())

@@ -27,6 +27,11 @@ jobs:
           javac -d /tmp/kitchen-qa kitchen/src/main/java/com/sharmin/ajkiranna/MenuDates.java kitchen/qa/MenuDatesTest.java
           java -cp /tmp/kitchen-qa com.sharmin.ajkiranna.MenuDatesTest
           python3 -c "from pathlib import Path; lines=Path('kitchen/src/main/assets/menus.txt').read_text().splitlines(); assert len(lines)==28 and all(len(v.split('|'))==6 for v in lines); assert len(Path('kitchen/src/main/assets/groceries.txt').read_text().splitlines())==4; print('PASS: 28 daily menus, 168 meal options, 4 grocery lists')"
+      - name: Test offline planner and personal data preservation
+        run: |
+          mkdir -p /tmp/rule-qa
+          javac -d /tmp/rule-qa $(find kitchen/qa/stubs -name '*.java') kitchen/src/main/java/com/sharmin/ajkiranna/RulePlanner.java kitchen/src/main/java/com/sharmin/ajkiranna/PlanStore.java kitchen/src/main/java/com/sharmin/ajkiranna/MenuDates.java kitchen/qa/RulePlannerTest.java
+          java -cp /tmp/rule-qa com.sharmin.ajkiranna.RulePlannerTest kitchen/src/main/assets
       - name: Build kitchen app
         run: gradle --no-daemon :kitchen:assembleRelease
       - uses: actions/upload-artifact@v4
